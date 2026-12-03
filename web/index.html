@@ -23,6 +23,17 @@
             <span>＋</span> New chat
         </button>
 
+        <button class="settings-toggle" id="settingsToggle" type="button">⚙ AI Settings</button>
+        <div class="settings-panel" id="settingsPanel" hidden>
+            <div class="settings-heading">AI Settings</div>
+            <label>Admin token<input id="adminToken" type="password" autocomplete="off" placeholder="Enter server admin token"></label>
+            <label>Max new tokens <output id="tokenValue">80</output><input id="maxTokens" type="range" min="1" max="120" value="80"></label>
+            <label>Temperature <output id="temperatureValue">0.70</output><input id="temperature" type="range" min="0.1" max="2" step="0.05" value="0.7"></label>
+            <label>Top-K <output id="topKValue">40</output><input id="topK" type="range" min="1" max="100" value="40"></label>
+            <button type="button" id="saveSettings" class="settings-action">Save settings</button>
+            <button type="button" id="loadDiagnostics" class="settings-action secondary">Refresh diagnostics</button>
+            <pre id="settingsStatus" aria-live="polite">Settings not loaded.</pre>
+        </div>
         <div class="history-title">Recent chats</div>
         <div id="chatHistory" class="chat-history"></div>
 
