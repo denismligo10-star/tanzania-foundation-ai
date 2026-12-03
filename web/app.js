@@ -17,6 +17,7 @@ const overlay = document.getElementById("overlay");
 let chats = JSON.parse(localStorage.getItem("tanzania_ai_chats") || "[]");
 let currentChatId = null;
 let isSending = false;
+let adminToken = ""; // Kept in memory only; never saved to localStorage.
 
 function saveChats() {
     localStorage.setItem("tanzania_ai_chats", JSON.stringify(chats));
@@ -146,6 +147,96 @@ document.getElementById("closeSidebar")
 
 overlay.addEventListener("click", closeSidebar);
 newChatButton.addEventListener("click", startNewChat);
+
+// ---------------------------------------------------------
+// AI SETTINGS (admin token required for changes)
+// ---------------------------------------------------------
+const settingsToggle = document.getElementById("settingsToggle");
+const settingsPanel = document.getElementById("settingsPanel");
+const settingsStatus = document.getElementById("settingsStatus");
+const adminTokenInput = document.getElementById("adminToken");
+const maxTokensInput = document.getElementById("maxTokens");
+const temperatureInput = document.getElementById("temperature");
+const topKInput = document.getElementById("topK");
+
+function showSettingsStatus(message) {
+    settingsStatus.textContent = message;
+}
+
+function updateSettingLabels() {
+    document.getElementById("tokenValue").textContent = maxTokensInput.value;
+    document.getElementById("temperatureValue").textContent = Number(temperatureInput.value).toFixed(2);
+    document.getElementById("topKValue").textContent = topKInput.value;
+}
+
+async function loadAISettings() {
+    try {
+        const response = await fetch(`${API_URL}/settings`);
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || "Could not load settings.");
+        maxTokensInput.value = data.max_new_tokens;
+        temperatureInput.value = data.temperature;
+        topKInput.value = data.top_k;
+        updateSettingLabels();
+        showSettingsStatus("Current server settings loaded. Enter admin token to save changes.");
+    } catch (error) {
+        showSettingsStatus("Settings error: " + error.message);
+    }
+}
+
+settingsToggle.addEventListener("click", () => {
+    const opening = settingsPanel.hidden;
+    settingsPanel.hidden = !opening;
+    if (opening) {
+        openSidebar();
+        loadAISettings();
+    }
+});
+
+[maxTokensInput, temperatureInput, topKInput].forEach(input => {
+    input.addEventListener("input", updateSettingLabels);
+});
+
+document.getElementById("saveSettings").addEventListener("click", async () => {
+    adminToken = adminTokenInput.value.trim();
+    if (!adminToken) {
+        showSettingsStatus("Enter the TFAI_ADMIN_TOKEN configured on the backend.");
+        return;
+    }
+    try {
+        const response = await fetch(`${API_URL}/settings`, {
+            method: "PUT",
+            headers: {
+                "Content-Type": "application/json",
+                "X-TFAI-Admin-Token": adminToken
+            },
+            body: JSON.stringify({
+                max_new_tokens: Number(maxTokensInput.value),
+                temperature: Number(temperatureInput.value),
+                top_k: Number(topKInput.value)
+            })
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || "Settings save failed.");
+        showSettingsStatus("Saved on backend: " + JSON.stringify(data.settings));
+    } catch (error) {
+        showSettingsStatus("Save failed: " + error.message);
+    } finally {
+        adminToken = "";
+        adminTokenInput.value = "";
+    }
+});
+
+document.getElementById("loadDiagnostics").addEventListener("click", async () => {
+    try {
+        const response = await fetch(`${API_URL}/diagnostics`);
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || "Diagnostics unavailable.");
+        showSettingsStatus(JSON.stringify(data, null, 2));
+    } catch (error) {
+        showSettingsStatus("Diagnostics error: " + error.message);
+    }
+});
 
 async function sendMessage(text) {
     text = text.trim();
