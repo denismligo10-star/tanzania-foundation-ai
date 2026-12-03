@@ -525,3 +525,66 @@ button {
         font-size: 10px;
     }
 }
+
+
+/* AI Settings panel */
+.settings-toggle {
+    width: 100%;
+    margin-top: 10px;
+    padding: 11px 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--text);
+    text-align: left;
+    font-size: 13px;
+}
+.settings-toggle:hover, .settings-action:hover { border-color: var(--orange); }
+.settings-panel {
+    margin-top: 10px;
+    padding: 13px 11px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+}
+.settings-panel[hidden] { display: none; }
+.settings-heading { font-weight: 750; font-size: 14px; margin-bottom: 12px; }
+.settings-panel label {
+    display: block;
+    color: var(--text);
+    font-size: 12px;
+    margin: 12px 0;
+}
+.settings-panel output { float: right; color: var(--orange); font-variant-numeric: tabular-nums; }
+.settings-panel input[type="password"] {
+    display: block;
+    width: 100%;
+    margin-top: 7px;
+    padding: 9px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--text);
+}
+.settings-panel input[type="range"] { display: block; width: 100%; margin-top: 8px; accent-color: var(--orange); }
+.settings-action {
+    width: 100%;
+    padding: 9px;
+    margin-top: 8px;
+    border: 1px solid var(--orange);
+    border-radius: 8px;
+    background: var(--orange);
+    color: white;
+    font-size: 12px;
+}
+.settings-action.secondary { background: transparent; color: var(--text); border-color: var(--border); }
+.settings-panel pre {
+    max-height: 190px;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: var(--muted);
+    font-size: 10px;
+    line-height: 1.5;
+    margin: 12px 0 0;
+}
