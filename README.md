@@ -7,7 +7,6 @@ To develop a powerful general-purpose foundation model with strong African langu
 
 ## Core Research Areas
 - Foundation Models
-- Transformer Architecture
 - African Language Intelligence
 - Natural Language Processing
 - Machine Learning
@@ -15,10 +14,15 @@ To develop a powerful general-purpose foundation model with strong African langu
 - AI Safety
 
 ## Technology Stack
-- Python
-- PyTorch
-- Hugging Face
-- Git and GitHub
+- Python, PyTorch, FastAPI
+- PostgreSQL for cloud accounts and project persistence
+- SQLAlchemy, JWT authentication, Argon2 password hashing
+- GitHub Pages frontend and Render API
+
+## Cloud accounts and Projects
+The `feature/cloud-accounts-projects` branch introduces account registration/sign-in and private cloud projects. Each project is scoped to its authenticated owner.
+
+Before deploying, configure `DATABASE_URL` and `JWT_SECRET_KEY` on the Render backend. Keep `TFAI_ADMIN_TOKEN` separate and unchanged. See [Cloud Accounts and Projects setup](docs/PROJECTS_SETUP.md) for deployment instructions and API routes.
 
 ## Development Principles
 - Original research
@@ -28,4 +32,4 @@ To develop a powerful general-purpose foundation model with strong African langu
 - Responsible AI development
 
 ## Project Status
-Research and initial development setup.
+Experimental research and initial product development. Model outputs are experimental and should be evaluated before production use.
