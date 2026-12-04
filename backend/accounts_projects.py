@@ -4,6 +4,7 @@ Requires DATABASE_URL and JWT_SECRET_KEY in the backend environment.
 """
 import os
 from datetime import datetime, timedelta, timezone
+import json
 from typing import Generator
 
 import jwt
@@ -11,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from pwdlib import PasswordHash
-from sqlalchemy import DateTime, ForeignKey, String, Text, create_engine, select
+from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, UniqueConstraint, create_engine, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
 
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
@@ -210,3 +211,133 @@ def delete_project(project_id: int, user: User = Depends(current_user), db: Sess
 def initialize_database() -> None:
     if engine is not None:
         Base.metadata.create_all(bind=engine)
+
+
+# ---------------------------------------------------------
+# Private cloud conversation history
+# ---------------------------------------------------------
+class Conversation(Base):
+    __tablename__ = "tfai_conversations"
+    __table_args__ = (UniqueConstraint("owner_id", "client_id", name="uq_tfai_conversation_owner_client"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("tfai_users.id", ondelete="CASCADE"), index=True)
+    client_id: Mapped[str] = mapped_column(String(64))
+    title: Mapped[str] = mapped_column(String(120), default="New chat")
+    messages_json: Mapped[str] = mapped_column(Text, default="[]")
+    pinned: Mapped[bool] = mapped_column(Boolean, default=False)
+    archived: Mapped[bool] = mapped_column(Boolean, default=False)
+    project_id: Mapped[int | None] = mapped_column(ForeignKey("tfai_projects.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
+
+class ConversationMessage(BaseModel):
+    role: str = Field(pattern="^(user|assistant|system)$")
+    content: str = Field(max_length=20000)
+
+
+class ConversationUpsert(BaseModel):
+    client_id: str = Field(min_length=1, max_length=64)
+    title: str = Field(default="New chat", min_length=1, max_length=120)
+    messages: list[ConversationMessage] = Field(default_factory=list, max_length=500)
+    pinned: bool = False
+    archived: bool = False
+    project_id: int | None = None
+
+
+class ConversationPatch(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=120)
+    pinned: bool | None = None
+    archived: bool | None = None
+    project_id: int | None = None
+    messages: list[ConversationMessage] | None = Field(default=None, max_length=500)
+
+
+def conversation_output(item: Conversation) -> dict:
+    try:
+        messages = json.loads(item.messages_json or "[]")
+    except (TypeError, ValueError):
+        messages = []
+    return {
+        "id": item.client_id,
+        "client_id": item.client_id,
+        "title": item.title,
+        "messages": messages,
+        "pinned": item.pinned,
+        "archived": item.archived,
+        "project_id": item.project_id,
+        "updated_at": item.updated_at.isoformat() if item.updated_at else None,
+    }
+
+
+def validate_owned_project(db: Session, user: User, project_id: int | None) -> None:
+    if project_id is None:
+        return
+    project = db.scalar(select(Project).where(Project.id == project_id, Project.owner_id == user.id))
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found.")
+
+
+@router.get("/conversations")
+def list_conversations(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    items = db.scalars(
+        select(Conversation).where(Conversation.owner_id == user.id)
+        .order_by(Conversation.updated_at.desc())
+    ).all()
+    return [conversation_output(item) for item in items]
+
+
+@router.post("/conversations")
+def upsert_conversation(data: ConversationUpsert, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    validate_owned_project(db, user, data.project_id)
+    item = db.scalar(select(Conversation).where(
+        Conversation.owner_id == user.id, Conversation.client_id == data.client_id
+    ))
+    messages = [message.model_dump() for message in data.messages]
+    if item is None:
+        item = Conversation(owner_id=user.id, client_id=data.client_id)
+        db.add(item)
+    item.title = data.title.strip() or "New chat"
+    item.messages_json = json.dumps(messages, ensure_ascii=False)
+    item.pinned = data.pinned
+    item.archived = data.archived
+    item.project_id = data.project_id
+    item.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(item)
+    return conversation_output(item)
+
+
+@router.patch("/conversations/{client_id}")
+def patch_conversation(client_id: str, data: ConversationPatch, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    item = db.scalar(select(Conversation).where(
+        Conversation.owner_id == user.id, Conversation.client_id == client_id
+    ))
+    if item is None:
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    changes = data.model_dump(exclude_unset=True)
+    if "project_id" in changes:
+        validate_owned_project(db, user, changes["project_id"])
+    for key, value in changes.items():
+        if key == "messages" and value is not None:
+            value = [message.model_dump() for message in data.messages]
+            item.messages_json = json.dumps(value, ensure_ascii=False)
+        elif key == "title" and value is not None:
+            item.title = value.strip() or "New chat"
+        elif key != "messages":
+            setattr(item, key, value)
+    item.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(item)
+    return conversation_output(item)
+
+
+@router.delete("/conversations/{client_id}", status_code=204)
+def delete_conversation(client_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    item = db.scalar(select(Conversation).where(
+        Conversation.owner_id == user.id, Conversation.client_id == client_id
+    ))
+    if item is None:
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    db.delete(item)
+    db.commit()
