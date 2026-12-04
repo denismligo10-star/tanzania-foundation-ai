@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from model.transformer import TanzaniaFoundationAI
 from settings import read_settings, write_settings, SettingsUpdate, require_admin
+from accounts_projects import router as accounts_projects_router, initialize_database
 
 BASE_DIR = Path(__file__).resolve().parent
 MODEL_DIR = BASE_DIR / "model"
@@ -42,9 +43,12 @@ app.add_middleware(
         "http://127.0.0.1:5500"
     ],
     allow_credentials=False,
-    allow_methods=["GET", "POST", "PUT"],
-    allow_headers=["Content-Type", "X-TFAI-Admin-Token"]
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "X-TFAI-Admin-Token", "Authorization"]
 )
+
+
+app.include_router(accounts_projects_router)
 
 
 class ChatRequest(BaseModel):
@@ -58,6 +62,14 @@ class ChatRequest(BaseModel):
 @app.on_event("startup")
 def load_tfai():
     global model, tokenizer, model_status, model_config
+    try:
+        initialize_database()
+        print("TFAI CLOUD DATABASE INITIALIZED")
+    except Exception as error:
+        # Keep the AI API available if PostgreSQL is temporarily unreachable.
+        # Account/project requests will report a database error until it recovers.
+        print("TFAI CLOUD DATABASE INITIALIZATION FAILED:", str(error))
+
     try:
         for file_path in [CONFIG_PATH, TOKENIZER_PATH, WEIGHTS_PATH]:
             if not file_path.exists():

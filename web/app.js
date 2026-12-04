@@ -320,3 +320,149 @@ document.querySelectorAll(".suggestion").forEach(button => {
 loadTheme();
 renderHistory();
 startNewChat();
+
+
+// ---------------------------------------------------------
+// CLOUD ACCOUNTS AND PRIVATE PROJECTS
+// ---------------------------------------------------------
+const API_ROOT = API_URL + "/api";
+let accountToken = sessionStorage.getItem("tfai_access_token") || "";
+let accountMode = "login";
+let activeProjectId = null;
+let projectsCache = [];
+
+async function accountRequest(path, options = {}) {
+    const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
+    if (accountToken) headers.Authorization = "Bearer " + accountToken;
+    const response = await fetch(API_ROOT + path, { ...options, headers });
+    const data = response.status === 204 ? null : await response.json();
+    if (!response.ok) throw new Error(data?.detail || "Request failed (" + response.status + ")");
+    return data;
+}
+function accountStatus(message) {
+    document.getElementById("accountStatus").textContent = message;
+}
+function setSignedIn(user) {
+    document.getElementById("accountActions").hidden = true;
+    document.getElementById("accountForm").hidden = true;
+    document.getElementById("signedIn").hidden = false;
+    document.getElementById("accountLabel").textContent = user.email;
+    accountStatus("Your projects are saved securely in the cloud.");
+}
+function setSignedOut() {
+    accountToken = "";
+    sessionStorage.removeItem("tfai_access_token");
+    document.getElementById("accountActions").hidden = false;
+    document.getElementById("accountForm").hidden = true;
+    document.getElementById("signedIn").hidden = true;
+    projectsCache = [];
+    renderProjects();
+    closeProjectWorkspace();
+    accountStatus("Sign in to save projects in the cloud.");
+}
+function showAccountForm(mode) {
+    accountMode = mode;
+    document.getElementById("accountFormTitle").textContent = mode === "register" ? "Create account" : "Sign in";
+    document.getElementById("accountPassword").autocomplete = mode === "register" ? "new-password" : "current-password";
+    document.getElementById("accountForm").hidden = false;
+    accountStatus(mode === "register" ? "Use a valid email and password with at least 10 characters." : "Enter your account details.");
+}
+async function submitAccount() {
+    const email = document.getElementById("accountEmail").value.trim();
+    const password = document.getElementById("accountPassword").value;
+    try {
+        accountStatus("Please wait...");
+        const data = await accountRequest("/auth/" + accountMode, {
+            method: "POST", body: JSON.stringify({ email, password })
+        });
+        accountToken = data.access_token;
+        sessionStorage.setItem("tfai_access_token", accountToken);
+        setSignedIn(data.user);
+        await loadProjects();
+    } catch (error) { accountStatus(error.message); }
+}
+async function restoreAccount() {
+    if (!accountToken) return;
+    try {
+        const data = await accountRequest("/auth/me");
+        setSignedIn(data);
+        await loadProjects();
+    } catch { setSignedOut(); }
+}
+function renderProjects() {
+    const list = document.getElementById("projectsList");
+    list.innerHTML = "";
+    if (!accountToken) return;
+    const create = document.createElement("button");
+    create.type = "button"; create.className = "project-new"; create.textContent = "+ New project";
+    create.addEventListener("click", () => openProjectWorkspace(null));
+    list.appendChild(create);
+    projectsCache.forEach(project => {
+        const item = document.createElement("button");
+        item.type = "button"; item.className = "project-item";
+        item.textContent = project.name;
+        item.addEventListener("click", () => openProjectWorkspace(project));
+        list.appendChild(item);
+    });
+}
+async function loadProjects() {
+    try { projectsCache = await accountRequest("/projects"); renderProjects(); }
+    catch (error) { accountStatus(error.message); }
+}
+function openProjectWorkspace(project) {
+    if (!accountToken) { accountStatus("Please sign in before creating projects."); showAccountForm("login"); return; }
+    activeProjectId = project?.id ?? null;
+    document.getElementById("projectHeading").textContent = project ? "Edit project" : "Create project";
+    document.getElementById("projectName").value = project?.name || "";
+    document.getElementById("projectDescription").value = project?.description || "";
+    document.getElementById("projectContent").value = project?.content || "";
+    document.getElementById("deleteProject").hidden = !project;
+    document.getElementById("projectStatus").textContent = "";
+    document.getElementById("projectWorkspace").hidden = false;
+    document.getElementById("welcome").style.display = "none";
+    document.getElementById("projectWorkspace").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function closeProjectWorkspace() {
+    document.getElementById("projectWorkspace").hidden = true;
+    activeProjectId = null;
+}
+async function saveProject() {
+    const name = document.getElementById("projectName").value.trim();
+    if (!name) { document.getElementById("projectStatus").textContent = "Project name is required."; return; }
+    const payload = {
+        name,
+        description: document.getElementById("projectDescription").value,
+        content: document.getElementById("projectContent").value
+    };
+    try {
+        const saved = await accountRequest(activeProjectId ? "/projects/" + activeProjectId : "/projects", {
+            method: activeProjectId ? "PATCH" : "POST", body: JSON.stringify(payload)
+        });
+        activeProjectId = saved.id;
+        document.getElementById("projectHeading").textContent = "Edit project";
+        document.getElementById("deleteProject").hidden = false;
+        document.getElementById("projectStatus").textContent = "Project saved to cloud.";
+        await loadProjects();
+    } catch (error) { document.getElementById("projectStatus").textContent = error.message; }
+}
+async function deleteProject() {
+    if (!activeProjectId || !confirm("Delete this project permanently?")) return;
+    try {
+        await accountRequest("/projects/" + activeProjectId, { method: "DELETE" });
+        closeProjectWorkspace();
+        await loadProjects();
+    } catch (error) { document.getElementById("projectStatus").textContent = error.message; }
+}
+document.getElementById("showLogin").addEventListener("click", () => showAccountForm("login"));
+document.getElementById("showRegister").addEventListener("click", () => showAccountForm("register"));
+document.getElementById("submitAccount").addEventListener("click", submitAccount);
+document.getElementById("cancelAccount").addEventListener("click", () => { document.getElementById("accountForm").hidden = true; });
+document.getElementById("signOut").addEventListener("click", setSignedOut);
+document.getElementById("projectsToggle").addEventListener("click", () => {
+    if (!accountToken) { showAccountForm("login"); accountStatus("Sign in to access your private projects."); }
+    else { loadProjects(); }
+});
+document.getElementById("saveProject").addEventListener("click", saveProject);
+document.getElementById("deleteProject").addEventListener("click", deleteProject);
+document.getElementById("closeProject").addEventListener("click", closeProjectWorkspace);
+restoreAccount();
