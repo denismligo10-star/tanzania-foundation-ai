@@ -323,6 +323,8 @@ startNewChat();
 // CLOUD ACCOUNTS AND PRIVATE PROJECTS
 // ---------------------------------------------------------
 const API_ROOT = API_URL + "/api";
+let cloudSyncInProgress = false;
+let cloudSyncTimer = null;
 let accountToken = sessionStorage.getItem("tfai_access_token") || "";
 let accountMode = "login";
 let activeProjectId = null;
@@ -376,6 +378,7 @@ async function submitAccount() {
         sessionStorage.setItem("tfai_access_token", accountToken);
         setSignedIn(data.user);
         await loadProjects();
+        await loadCloudChats();
     } catch (error) { accountStatus(error.message); }
 }
 async function restoreAccount() {
@@ -384,6 +387,7 @@ async function restoreAccount() {
         const data = await accountRequest("/auth/me");
         setSignedIn(data);
         await loadProjects();
+        await loadCloudChats();
     } catch { setSignedOut(); }
 }
 function renderProjects() {
@@ -476,6 +480,92 @@ let showArchivedChats = false;
 function persistChatState() {
     saveChats();
     renderHistory();
+    scheduleCloudChatSync();
+}
+
+function cloudConversationPayload(chat) {
+    return {
+        client_id: String(chat.id),
+        title: (chat.title || "New chat").slice(0, 120),
+        messages: (chat.messages || []).slice(-500).map(message => ({
+            role: ["user", "assistant", "system"].includes(message.role) ? message.role : "user",
+            content: String(message.content || "").slice(0, 20000)
+        })),
+        pinned: Boolean(chat.pinned),
+        archived: Boolean(chat.archived),
+        project_id: chat.projectId ? Number(chat.projectId) : null
+    };
+}
+
+function scheduleCloudChatSync() {
+    if (!accountToken || cloudSyncInProgress) return;
+    clearTimeout(cloudSyncTimer);
+    cloudSyncTimer = setTimeout(() => syncAllChatsToCloud(), 700);
+}
+
+async function syncAllChatsToCloud() {
+    if (!accountToken || cloudSyncInProgress) return;
+    cloudSyncInProgress = true;
+    try {
+        for (const chat of chats) {
+            await accountRequest("/conversations", {
+                method: "POST",
+                body: JSON.stringify(cloudConversationPayload(chat))
+            });
+        }
+        accountStatus("Your chats and projects are saved securely in the cloud.");
+    } catch (error) {
+        accountStatus("Cloud chat sync issue: " + error.message + ". Your browser copy is preserved.");
+    } finally {
+        cloudSyncInProgress = false;
+    }
+}
+
+async function loadCloudChats() {
+    if (!accountToken) return;
+    try {
+        const localChats = Array.isArray(chats) ? chats.slice() : [];
+        const cloudChats = await accountRequest("/conversations");
+        const cloudIds = new Set(cloudChats.map(chat => String(chat.id)));
+        if (!cloudChats.length && localChats.length) {
+            // First sign-in migration: preserve and upload existing browser conversations.
+            chats = localChats;
+            await syncAllChatsToCloud();
+        } else {
+            const localOnly = localChats.filter(chat => !cloudIds.has(String(chat.id)));
+            chats = cloudChats.map(chat => ({
+                id: String(chat.id),
+                title: chat.title || "New chat",
+                messages: Array.isArray(chat.messages) ? chat.messages : [],
+                pinned: Boolean(chat.pinned),
+                archived: Boolean(chat.archived),
+                projectId: chat.project_id || null,
+                updatedAt: chat.updated_at ? Date.parse(chat.updated_at) : Date.now()
+            }));
+            // Keep and migrate chats created on this device that are not yet in the cloud.
+            for (const chat of localOnly) {
+                const saved = await accountRequest("/conversations", {
+                    method: "POST", body: JSON.stringify(cloudConversationPayload(chat))
+                });
+                chats.push({
+                    ...chat,
+                    id: String(saved.id),
+                    updatedAt: saved.updated_at ? Date.parse(saved.updated_at) : Date.now()
+                });
+            }
+        }
+        saveChats();
+        renderHistory();
+        if (currentChatId && chats.some(chat => String(chat.id) === String(currentChatId))) {
+            openChat(currentChatId);
+        } else if (chats.length) {
+            currentChatId = chats[0].id;
+            openChat(currentChatId);
+        }
+        accountStatus("Your chat history and projects are saved securely in the cloud.");
+    } catch (error) {
+        accountStatus("Could not load cloud chats: " + error.message + ". Your browser copy is preserved.");
+    }
 }
 function chatActionButton(label, action, chatId, danger = false) {
     const button = document.createElement("button");
@@ -550,6 +640,9 @@ function updateChat(id, patch) {
     if (!chat) return;
     Object.assign(chat, patch, { updatedAt: Date.now() });
     persistChatState();
+    if (accountToken) {
+        accountRequest("/conversations/" + encodeURIComponent(id), { method: "DELETE" }).catch(() => {});
+    }
 }
 function renameChat(id) {
     const chat = chats.find(item => item.id === id);
@@ -606,7 +699,7 @@ function moveChatToProject(id) {
     chat.projectId = project.id;
     chat.projectName = project.name;
     persistChatState();
-    alert("Chat linked to " + project.name + " in this browser. Cloud chat syncing is not enabled yet.");
+    alert("Chat linked to " + project.name + ". The association will be saved to your cloud history.");
 }
 function openRightPanel() {
     rightPanel.classList.add("visible");
