@@ -1,0 +1,74 @@
+"""Small, testable dialogue-context builder for the trained TFAI model.
+
+This does not replace or fine-tune the model. It supplies recent turns to the
+existing autoregressive generation path and makes common follow-up requests
+explicitly refer to the immediately preceding exchange.
+"""
+from __future__ import annotations
+
+from collections.abc import Iterable
+from typing import Any
+
+FOLLOW_UP_PHRASES = (
+    "eleza zaidi",
+    "fafanua zaidi",
+    "endelea",
+    "endelea kueleza",
+    "toa mfano",
+    "mifano zaidi",
+    "kwa nini",
+    "vipi",
+    "hiyo ina maana gani",
+    "what do you mean",
+    "explain more",
+    "tell me more",
+    "elaborate",
+    "go on",
+    "continue",
+    "give an example",
+    "more examples",
+    "why",
+    "how so",
+)
+
+
+def is_contextual_follow_up(message: str) -> bool:
+    """Return True for common short requests that depend on prior context."""
+    normalized = " ".join(message.casefold().strip().rstrip("?.!").split())
+    return any(
+        normalized == phrase or normalized.startswith(phrase + " ")
+        for phrase in FOLLOW_UP_PHRASES
+    )
+
+
+def build_chat_prompt(message: str, history: Iterable[Any] = ()) -> str:
+    """Format recent user/assistant turns plus the new user message."""
+    current = message.strip()
+    turns: list[str] = []
+    for turn in list(history)[-20:]:
+        role = getattr(turn, "role", None)
+        content = str(getattr(turn, "content", "")).strip()
+        if role not in ("user", "assistant") or not content:
+            continue
+        speaker = "User" if role == "user" else "Assistant"
+        turns.append(f"{speaker}: {content}")
+
+    if not turns:
+        return current
+
+    if is_contextual_follow_up(current):
+        turns.append(
+            "Follow-up guidance: The latest user message refers to the "
+            "immediately preceding conversation. Continue that topic and "
+            "use the earlier details; do not treat the request as standalone."
+        )
+    turns.append(f"User: {current}")
+    turns.append("Assistant:")
+    return "\n".join(turns)
+
+
+def encode_bounded_prompt(tokenizer: Any, prompt: str, context_limit: int) -> list[int]:
+    """Keep the newest prompt tokens within the model's positional limit."""
+    limit = max(1, int(context_limit) - 1)  # reserve one token for BOS
+    token_ids = tokenizer.encode(prompt).ids
+    return token_ids[-limit:]
