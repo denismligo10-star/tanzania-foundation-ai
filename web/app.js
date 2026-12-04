@@ -771,3 +771,94 @@ startNewChat = function() {
     renderHistory();
 };
 renderHistory();
+
+
+// ---------------------------------------------------------
+// VOICE CHAT: browser speech recognition + spoken AI replies
+// ---------------------------------------------------------
+(() => {
+    const button = document.getElementById("voiceButton");
+    const language = document.getElementById("voiceLanguage");
+    const status = document.getElementById("voiceStatus");
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!button || !status) return;
+    if (!SpeechRecognition) {
+        button.disabled = true;
+        button.title = "Speech recognition is not supported by this browser.";
+        status.textContent = "Voice input is not supported here. Try a recent version of Chrome or Edge.";
+        return;
+    }
+    const recognition = new SpeechRecognition();
+    recognition.continuous = false;
+    recognition.interimResults = true;
+    recognition.maxAlternatives = 1;
+    let listening = false;
+    let finalTranscript = "";
+    recognition.onstart = () => {
+        listening = true;
+        button.classList.add("listening");
+        button.textContent = "■";
+        button.setAttribute("aria-label", "Stop voice chat");
+        status.textContent = "Listening… speak now.";
+    };
+    recognition.onresult = event => {
+        let interim = "";
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+            const phrase = event.results[i][0].transcript;
+            if (event.results[i].isFinal) finalTranscript += phrase;
+            else interim += phrase;
+        }
+        messageInput.value = (finalTranscript + " " + interim).trim();
+        messageInput.dispatchEvent(new Event("input"));
+        status.textContent = interim ? "Listening: " + interim : "Voice captured.";
+    };
+    recognition.onerror = event => {
+        status.textContent = "Voice input error: " + event.error;
+    };
+    recognition.onend = () => {
+        listening = false;
+        button.classList.remove("listening");
+        button.textContent = "🎙";
+        button.setAttribute("aria-label", "Start voice chat");
+        const spoken = finalTranscript.trim();
+        finalTranscript = "";
+        if (spoken) {
+            messageInput.value = spoken;
+            chatForm.requestSubmit();
+        } else if (status.textContent === "Listening… speak now.") {
+            status.textContent = "No speech detected. Tap the microphone and try again.";
+        }
+    };
+    button.addEventListener("click", () => {
+        if (listening) {
+            recognition.stop();
+            return;
+        }
+        if (isSending) {
+            status.textContent = "Wait for the current answer before starting voice chat.";
+            return;
+        }
+        finalTranscript = "";
+        recognition.lang = language.value || "sw-TZ";
+        try { recognition.start(); }
+        catch (error) { status.textContent = "Could not start microphone: " + error.message; }
+    });
+
+    // Speak model replies only when the user has initiated voice chat.
+    const originalSendMessage = sendMessage;
+    sendMessage = async function(text) {
+        const before = chats.find(chat => String(chat.id) === String(currentChatId))?.messages?.length || 0;
+        await originalSendMessage(text);
+        const chat = chats.find(item => String(item.id) === String(currentChatId));
+        const last = chat?.messages?.slice(before).reverse().find(item => item.role === "assistant");
+        if (last && window.speechSynthesis && status.dataset.voiceReply === "on") {
+            const utterance = new SpeechSynthesisUtterance(last.content);
+            utterance.lang = language.value || "sw-TZ";
+            window.speechSynthesis.cancel();
+            window.speechSynthesis.speak(utterance);
+        }
+    };
+    button.addEventListener("click", () => {
+        status.dataset.voiceReply = "on";
+    });
+})();
