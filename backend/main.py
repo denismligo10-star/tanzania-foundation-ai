@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from model.transformer import TanzaniaFoundationAI
 from settings import read_settings, write_settings, SettingsUpdate, require_admin
+from conversation_context import build_chat_prompt
 from accounts_projects import router as accounts_projects_router, initialize_database
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -181,18 +182,7 @@ def chat(request: ChatRequest):
         # to earlier turns in this same chat. Keep the existing tokenizer,
         # checkpoint, model.generate implementation and sampling settings.
         recent_turns = request.history[-20:]
-        if recent_turns:
-            dialogue = []
-            for turn in recent_turns:
-                content = turn.content.strip()
-                if content:
-                    speaker = "User" if turn.role == "user" else "Assistant"
-                    dialogue.append(f"{speaker}: {content}")
-            dialogue.append(f"User: {message}")
-            dialogue.append("Assistant:")
-            prompt = "\n".join(dialogue)
-        else:
-            prompt = message
+        prompt = build_chat_prompt(message, recent_turns)
 
         context_limit = int(model_config.get("block_size", 512))
         encoded = tokenizer.encode(prompt).ids[-max(1, context_limit - 1):]
