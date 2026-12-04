@@ -17,6 +17,7 @@ const overlay = document.getElementById("overlay");
 let chats = JSON.parse(localStorage.getItem("tanzania_ai_chats") || "[]");
 let currentChatId = null;
 let isSending = false;
+let voiceReplyRequested = false;
 let adminToken = ""; // Kept in memory only; never saved to localStorage.
 
 function saveChats() {
@@ -282,6 +283,12 @@ async function sendMessage(text) {
 
         reply.textContent = answer;
         saveCurrentMessage("assistant", answer);
+        if (voiceReplyRequested && window.speechSynthesis && typeof SpeechSynthesisUtterance !== "undefined") {
+            const utterance = new SpeechSynthesisUtterance(answer);
+            utterance.lang = document.getElementById("voiceLanguage")?.value || "sw-TZ";
+            window.speechSynthesis.cancel();
+            window.speechSynthesis.speak(utterance);
+        }
 
     } catch (error) {
         const errorMessage =
@@ -292,6 +299,7 @@ async function sendMessage(text) {
 
     } finally {
         isSending = false;
+        voiceReplyRequested = false;
 
         const conversation = document.getElementById("conversation");
         conversation.scrollTop = conversation.scrollHeight;
@@ -823,6 +831,7 @@ renderHistory();
         const spoken = finalTranscript.trim();
         finalTranscript = "";
         if (spoken) {
+            voiceReplyRequested = true;
             messageInput.value = spoken;
             chatForm.requestSubmit();
         } else if (status.textContent === "Listening… speak now.") {
@@ -844,21 +853,4 @@ renderHistory();
         catch (error) { status.textContent = "Could not start microphone: " + error.message; }
     });
 
-    // Speak model replies only when the user has initiated voice chat.
-    const originalSendMessage = sendMessage;
-    sendMessage = async function(text) {
-        const before = chats.find(chat => String(chat.id) === String(currentChatId))?.messages?.length || 0;
-        await originalSendMessage(text);
-        const chat = chats.find(item => String(item.id) === String(currentChatId));
-        const last = chat?.messages?.slice(before).reverse().find(item => item.role === "assistant");
-        if (last && window.speechSynthesis && status.dataset.voiceReply === "on") {
-            const utterance = new SpeechSynthesisUtterance(last.content);
-            utterance.lang = language.value || "sw-TZ";
-            window.speechSynthesis.cancel();
-            window.speechSynthesis.speak(utterance);
-        }
-    };
-    button.addEventListener("click", () => {
-        status.dataset.voiceReply = "on";
-    });
 })();
