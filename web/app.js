@@ -640,9 +640,6 @@ function updateChat(id, patch) {
     if (!chat) return;
     Object.assign(chat, patch, { updatedAt: Date.now() });
     persistChatState();
-    if (accountToken) {
-        accountRequest("/conversations/" + encodeURIComponent(id), { method: "DELETE" }).catch(() => {});
-    }
 }
 function renameChat(id) {
     const chat = chats.find(item => item.id === id);
@@ -656,6 +653,11 @@ function deleteChat(id) {
     chats = chats.filter(item => item.id !== id);
     if (currentChatId === id) startNewChat();
     persistChatState();
+    if (accountToken) {
+        accountRequest("/conversations/" + encodeURIComponent(id), { method: "DELETE" }).catch(error => {
+            accountStatus("Could not delete cloud copy: " + error.message);
+        });
+    }
 }
 async function shareChat(id) {
     const chat = chats.find(item => item.id === id);
