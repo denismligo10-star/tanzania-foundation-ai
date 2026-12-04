@@ -258,7 +258,15 @@ async function sendMessage(text) {
                 "Content-Type": "application/json"
             },
             body: JSON.stringify({
-                message: text
+                message: text,
+                history: (() => {
+                    const active = chats.find(chat => String(chat.id) === String(currentChatId));
+                    // The current user message has already been saved locally;
+                    // exclude it here because /chat appends message itself.
+                    return (active?.messages || []).slice(0, -1).slice(-20)
+                        .filter(item => ["user", "assistant"].includes(item.role))
+                        .map(item => ({ role: item.role, content: String(item.content || "").slice(-4000) }));
+                })()
             })
         });
 
