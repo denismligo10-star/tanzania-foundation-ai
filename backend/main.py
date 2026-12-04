@@ -11,7 +11,6 @@ from pydantic import BaseModel, Field
 from model.transformer import TanzaniaFoundationAI
 from settings import read_settings, write_settings, SettingsUpdate, require_admin
 from accounts_projects import router as accounts_projects_router, initialize_database
-from accounts_projects import router as accounts_projects_router, initialize_database
 
 BASE_DIR = Path(__file__).resolve().parent
 MODEL_DIR = BASE_DIR / "model"
@@ -44,7 +43,7 @@ app.add_middleware(
         "http://127.0.0.1:5500"
     ],
     allow_credentials=False,
-    allow_methods=["GET", "POST", "PUT"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "X-TFAI-Admin-Token", "Authorization"]
 )
 
