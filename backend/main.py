@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from model.transformer import TanzaniaFoundationAI
 from settings import read_settings, write_settings, SettingsUpdate, require_admin
-from conversation_context import build_chat_prompt
+from conversation_context import build_chat_prompt, encode_bounded_prompt
 from accounts_projects import router as accounts_projects_router, initialize_database
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -185,7 +185,7 @@ def chat(request: ChatRequest):
         prompt = build_chat_prompt(message, recent_turns)
 
         context_limit = int(model_config.get("block_size", 512))
-        encoded = tokenizer.encode(prompt).ids[-max(1, context_limit - 1):]
+        encoded = encode_bounded_prompt(tokenizer, prompt, context_limit)
         input_ids = torch.tensor([[2] + encoded], dtype=torch.long, device=DEVICE)
 
         with generation_lock:
