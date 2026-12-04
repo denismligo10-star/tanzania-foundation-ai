@@ -187,10 +187,7 @@ async function loadAISettings() {
 settingsToggle.addEventListener("click", () => {
     const opening = settingsPanel.hidden;
     settingsPanel.hidden = !opening;
-    if (opening) {
-        openSidebar();
-        loadAISettings();
-    }
+    if (opening) loadAISettings();
 });
 
 [maxTokensInput, temperatureInput, topKInput].forEach(input => {
@@ -636,10 +633,6 @@ document.getElementById("rightPanelToggle").addEventListener("click", () => {
     if (rightPanel.classList.contains("visible") && accountToken) loadProjects();
 });
 document.getElementById("closeRightPanel").addEventListener("click", closeRightPanel);
-document.getElementById("rightSettingsToggle").addEventListener("click", () => {
-    settingsPanel.hidden = !settingsPanel.hidden;
-    if (!settingsPanel.hidden) loadAISettings();
-});
 chatSearchInput.addEventListener("input", renderHistory);
 archiveFilterButton.addEventListener("click", () => {
     showArchivedChats = !showArchivedChats;
