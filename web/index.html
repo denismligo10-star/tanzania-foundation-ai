@@ -128,11 +128,13 @@
 
         <footer class="composer-area">
             <form id="chatForm" class="composer">
+                <button type="button" id="voiceButton" class="voice-button" aria-label="Start voice chat" title="Voice chat">🎙</button>
                 <textarea id="messageInput" rows="1"
                     placeholder="Andika ujumbe wako hapa..."
                     aria-label="Andika ujumbe wako"></textarea>
                 <button type="submit" id="sendButton" aria-label="Tuma ujumbe">↑</button>
             </form>
+            <p id="voiceStatus" class="voice-status" aria-live="polite">Voice chat is ready when your browser supports speech recognition.</p>
             <p class="disclaimer">
                 Tanzania Foundation AI inaweza kutoa majibu yasiyo sahihi.
             </p>
