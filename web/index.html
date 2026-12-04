@@ -26,18 +26,6 @@
             <span>＋</span> New chat
         </button>
 
-        <button class="settings-toggle" id="settingsToggle" type="button">⚙ AI Settings</button>
-        <div class="settings-panel" id="settingsPanel" hidden>
-            <div class="settings-heading">AI Settings</div>
-            <label>Admin token<input id="adminToken" type="password" autocomplete="off" placeholder="Enter server admin token"></label>
-            <label>Max new tokens <output id="tokenValue">80</output><input id="maxTokens" type="range" min="1" max="120" value="80"></label>
-            <label>Temperature <output id="temperatureValue">0.70</output><input id="temperature" type="range" min="0.1" max="2" step="0.05" value="0.7"></label>
-            <label>Top-K <output id="topKValue">40</output><input id="topK" type="range" min="1" max="100" value="40"></label>
-            <button type="button" id="saveSettings" class="settings-action">Save settings</button>
-            <button type="button" id="loadDiagnostics" class="settings-action secondary">Refresh diagnostics</button>
-            <pre id="settingsStatus" aria-live="polite">Settings not loaded.</pre>
-        </div>
-        <div class="projects-list" id="projectsList"></div>
         <div class="history-title">Your chats</div>
         <div id="chatHistory" class="chat-history"></div>
 
@@ -58,7 +46,7 @@
 
     <aside class="right-panel" id="rightPanel">
         <div class="right-panel-head"><strong>Workspace</strong><button id="closeRightPanel" type="button" aria-label="Close projects panel">×</button></div>
-                <section class="account-panel" id="accountPanel">
+        <section class="account-panel" id="accountPanel">
             <div class="account-actions" id="accountActions">
                 <button type="button" id="showLogin">Sign in</button>
                 <button type="button" id="showRegister">Create account</button>
@@ -74,10 +62,19 @@
             <small id="accountStatus" aria-live="polite">Sign in to save projects in the cloud.</small>
         </section>
         <button class="projects-toggle" id="projectsToggle" type="button">▣ My Projects</button>
-
-        <button class="projects-toggle" id="projectsToggle" type="button">▣ My Projects</button>
         <div class="projects-list" id="projectsList"></div>
-        <button class="settings-toggle right-settings-toggle" id="rightSettingsToggle" type="button">⚙ AI Settings</button>
+        <button class="settings-toggle" id="settingsToggle" type="button">⚙ AI Settings</button>
+        <div class="settings-panel" id="settingsPanel" hidden>
+            <div class="settings-heading">AI Settings</div>
+            <label>Admin token<input id="adminToken" type="password" autocomplete="off" placeholder="Enter server admin token"></label>
+            <label>Max new tokens <output id="tokenValue">80</output><input id="maxTokens" type="range" min="1" max="120" value="80"></label>
+            <label>Temperature <output id="temperatureValue">0.70</output><input id="temperature" type="range" min="0.1" max="2" step="0.05" value="0.7"></label>
+            <label>Top-K <output id="topKValue">40</output><input id="topK" type="range" min="1" max="100" value="40"></label>
+            <button type="button" id="saveSettings" class="settings-action">Save settings</button>
+            <button type="button" id="loadDiagnostics" class="settings-action secondary">Refresh diagnostics</button>
+            <pre id="settingsStatus" aria-live="polite">Settings not loaded.</pre>
+        </div>
+        <div class="projects-list" id="projectsList"></div>
         <div class="right-panel-note">Your account and projects are private to you.</div>
     </aside>
 
