@@ -588,3 +588,29 @@ button {
     line-height: 1.5;
     margin: 12px 0 0;
 }
+
+
+/* Cloud account and project workspace */
+.account-panel { margin-top: 12px; padding: 11px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface); }
+.account-actions { display: flex; gap: 6px; }
+.account-panel button, .projects-toggle, .projects-list button, .project-workspace button { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--surface); color: var(--text); font-size: 12px; }
+.account-actions button:first-child, #submitAccount, #saveProject { background: var(--orange); color: white; border-color: var(--orange); }
+.account-panel input, .project-workspace input, .project-workspace textarea { display: block; width: 100%; margin-top: 6px; padding: 9px; border: 1px solid var(--border); border-radius: 8px; color: var(--text); background: var(--bg); font: inherit; }
+.account-panel input { margin-bottom: 8px; font-size: 12px; }
+.account-panel small { display: block; margin-top: 9px; color: var(--muted); line-height: 1.4; }
+#signedIn { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; }
+#accountLabel { overflow-wrap: anywhere; }
+#accountForm strong { display: block; margin-bottom: 8px; font-size: 13px; }
+.text-action { margin-left: 5px; }
+.projects-toggle { width: 100%; margin-top: 9px; text-align: left; font-weight: 650; }
+.projects-list { max-height: 180px; overflow-y: auto; padding-top: 6px; }
+.projects-list button { display: block; width: 100%; margin-top: 5px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-new { color: var(--orange) !important; }
+.project-workspace { max-width: 800px; margin: 20px auto; padding: 18px; border: 1px solid var(--border); border-radius: 15px; background: var(--surface); }
+.project-workspace[hidden] { display: none; }
+.project-workspace-head, .project-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.project-workspace label { display: block; margin-top: 14px; font-size: 13px; }
+.project-workspace textarea { min-height: 220px; resize: vertical; line-height: 1.5; }
+.project-actions { justify-content: flex-start; margin-top: 12px; }
+.project-workspace .danger { color: #dc2626; }
+#projectStatus { color: var(--muted); font-size: 12px; }
