@@ -746,3 +746,13 @@ button {
     .right-panel-toggle { font-size: 11px; }
     .model-label { display: none; }
 }
+
+
+/* Voice chat controls */
+.voice-button {
+    width: 38px; height: 38px; flex: 0 0 38px;
+    border: 1px solid var(--border); border-radius: 12px;
+    background: var(--bg); color: var(--text); font-size: 17px;
+}
+.voice-button:hover, .voice-button.listening { border-color: var(--orange); background: var(--orange); color: #fff; }
+.voice-status { max-width: 800px; margin: 6px auto 0; color: var(--muted); font-size: 11px; text-align: center; min-height: 14px; }

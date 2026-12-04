@@ -1,5 +1,6 @@
 import json
 import threading
+from typing import Literal
 from pathlib import Path
 
 import torch
@@ -10,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from model.transformer import TanzaniaFoundationAI
 from settings import read_settings, write_settings, SettingsUpdate, require_admin
+from conversation_context import build_chat_prompt, encode_bounded_prompt
 from accounts_projects import router as accounts_projects_router, initialize_database
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -51,8 +53,16 @@ app.add_middleware(
 app.include_router(accounts_projects_router)
 
 
+class ChatTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=4000)
+
+
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
+    # Recent turns from the active conversation. The trained model and its
+    # generation path remain unchanged; these turns are supplied as context.
+    history: list[ChatTurn] = Field(default_factory=list, max_length=40)
     # Omitted values use the current server-side AI Settings.
     max_new_tokens: int | None = Field(default=None, ge=1, le=120)
     temperature: float | None = Field(default=None, gt=0.0, le=2.0)
@@ -168,7 +178,14 @@ def chat(request: ChatRequest):
         temperature = request.temperature if request.temperature is not None else settings["temperature"]
         top_k = request.top_k if request.top_k is not None else settings["top_k"]
 
-        encoded = tokenizer.encode(message).ids[-350:]
+        # Build a bounded dialogue prompt so follow-up questions can refer
+        # to earlier turns in this same chat. Keep the existing tokenizer,
+        # checkpoint, model.generate implementation and sampling settings.
+        recent_turns = request.history[-20:]
+        prompt = build_chat_prompt(message, recent_turns)
+
+        context_limit = int(model_config.get("block_size", 512))
+        encoded = encode_bounded_prompt(tokenizer, prompt, context_limit)
         input_ids = torch.tensor([[2] + encoded], dtype=torch.long, device=DEVICE)
 
         with generation_lock:
@@ -191,6 +208,7 @@ def chat(request: ChatRequest):
             "answer": answer,
             "response": answer,
             "model": MODEL_NAME,
+            "context_turns": len(recent_turns),
             "experimental": True
         }
     except HTTPException:

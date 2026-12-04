@@ -17,6 +17,7 @@ const overlay = document.getElementById("overlay");
 let chats = JSON.parse(localStorage.getItem("tanzania_ai_chats") || "[]");
 let currentChatId = null;
 let isSending = false;
+let voiceReplyRequested = false;
 let adminToken = ""; // Kept in memory only; never saved to localStorage.
 
 function saveChats() {
@@ -258,7 +259,15 @@ async function sendMessage(text) {
                 "Content-Type": "application/json"
             },
             body: JSON.stringify({
-                message: text
+                message: text,
+                history: (() => {
+                    const active = chats.find(chat => String(chat.id) === String(currentChatId));
+                    // The current user message has already been saved locally;
+                    // exclude it here because /chat appends message itself.
+                    return (active?.messages || []).slice(0, -1).slice(-20)
+                        .filter(item => ["user", "assistant"].includes(item.role))
+                        .map(item => ({ role: item.role, content: String(item.content || "").slice(-4000) }));
+                })()
             })
         });
 
@@ -274,6 +283,12 @@ async function sendMessage(text) {
 
         reply.textContent = answer;
         saveCurrentMessage("assistant", answer);
+        if (voiceReplyRequested && window.speechSynthesis && typeof SpeechSynthesisUtterance !== "undefined") {
+            const utterance = new SpeechSynthesisUtterance(answer);
+            utterance.lang = document.getElementById("voiceLanguage")?.value || "sw-TZ";
+            window.speechSynthesis.cancel();
+            window.speechSynthesis.speak(utterance);
+        }
 
     } catch (error) {
         const errorMessage =
@@ -284,6 +299,7 @@ async function sendMessage(text) {
 
     } finally {
         isSending = false;
+        voiceReplyRequested = false;
 
         const conversation = document.getElementById("conversation");
         conversation.scrollTop = conversation.scrollHeight;
@@ -763,3 +779,78 @@ startNewChat = function() {
     renderHistory();
 };
 renderHistory();
+
+
+// ---------------------------------------------------------
+// VOICE CHAT: browser speech recognition + spoken AI replies
+// ---------------------------------------------------------
+(() => {
+    const button = document.getElementById("voiceButton");
+    const language = document.getElementById("voiceLanguage");
+    const status = document.getElementById("voiceStatus");
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!button || !status) return;
+    if (!SpeechRecognition) {
+        button.disabled = true;
+        button.title = "Speech recognition is not supported by this browser.";
+        status.textContent = "Voice input is not supported here. Try a recent version of Chrome or Edge.";
+        return;
+    }
+    const recognition = new SpeechRecognition();
+    recognition.continuous = false;
+    recognition.interimResults = true;
+    recognition.maxAlternatives = 1;
+    let listening = false;
+    let finalTranscript = "";
+    recognition.onstart = () => {
+        listening = true;
+        button.classList.add("listening");
+        button.textContent = "■";
+        button.setAttribute("aria-label", "Stop voice chat");
+        status.textContent = "Listening… speak now.";
+    };
+    recognition.onresult = event => {
+        let interim = "";
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+            const phrase = event.results[i][0].transcript;
+            if (event.results[i].isFinal) finalTranscript += phrase;
+            else interim += phrase;
+        }
+        messageInput.value = (finalTranscript + " " + interim).trim();
+        messageInput.dispatchEvent(new Event("input"));
+        status.textContent = interim ? "Listening: " + interim : "Voice captured.";
+    };
+    recognition.onerror = event => {
+        status.textContent = "Voice input error: " + event.error;
+    };
+    recognition.onend = () => {
+        listening = false;
+        button.classList.remove("listening");
+        button.textContent = "🎙";
+        button.setAttribute("aria-label", "Start voice chat");
+        const spoken = finalTranscript.trim();
+        finalTranscript = "";
+        if (spoken) {
+            voiceReplyRequested = true;
+            messageInput.value = spoken;
+            chatForm.requestSubmit();
+        } else if (status.textContent === "Listening… speak now.") {
+            status.textContent = "No speech detected. Tap the microphone and try again.";
+        }
+    };
+    button.addEventListener("click", () => {
+        if (listening) {
+            recognition.stop();
+            return;
+        }
+        if (isSending) {
+            status.textContent = "Wait for the current answer before starting voice chat.";
+            return;
+        }
+        finalTranscript = "";
+        recognition.lang = language.value || "sw-TZ";
+        try { recognition.start(); }
+        catch (error) { status.textContent = "Could not start microphone: " + error.message; }
+    });
+
+})();

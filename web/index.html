@@ -74,7 +74,6 @@
             <button type="button" id="loadDiagnostics" class="settings-action secondary">Refresh diagnostics</button>
             <pre id="settingsStatus" aria-live="polite">Settings not loaded.</pre>
         </div>
-        <div class="projects-list" id="projectsList"></div>
         <div class="right-panel-note">Your account and projects are private to you.</div>
     </aside>
 
@@ -128,11 +127,14 @@
 
         <footer class="composer-area">
             <form id="chatForm" class="composer">
+                <select id="voiceLanguage" class="voice-language" aria-label="Voice language" title="Voice language"><option value="sw-TZ">Kiswahili</option><option value="en-US">English</option></select>
+                <button type="button" id="voiceButton" class="voice-button" aria-label="Start voice chat" title="Voice chat">🎙</button>
                 <textarea id="messageInput" rows="1"
                     placeholder="Andika ujumbe wako hapa..."
                     aria-label="Andika ujumbe wako"></textarea>
                 <button type="submit" id="sendButton" aria-label="Tuma ujumbe">↑</button>
             </form>
+            <p id="voiceStatus" class="voice-status" aria-live="polite">Voice chat is ready when your browser supports speech recognition.</p>
             <p class="disclaimer">
                 Tanzania Foundation AI inaweza kutoa majibu yasiyo sahihi.
             </p>
