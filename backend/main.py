@@ -190,7 +190,7 @@ def chat(request: ChatRequest):
                     dialogue.append(f"{speaker}: {content}")
             dialogue.append(f"User: {message}")
             dialogue.append("Assistant:")
-            prompt = "\\n".join(dialogue)
+            prompt = "\n".join(dialogue)
         else:
             prompt = message
 
