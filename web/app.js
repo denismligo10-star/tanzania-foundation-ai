@@ -236,6 +236,59 @@ document.getElementById("loadDiagnostics").addEventListener("click", async () =>
     }
 });
 
+async function speakAssistantReply(answer) {
+    const language = document.getElementById("voiceLanguage")?.value || "sw-TZ";
+    const status = document.getElementById("voiceStatus");
+
+    // Swahili replies use the TFAI-hosted MMS voice endpoint.
+    if (language === "sw-TZ") {
+        let audioUrl = null;
+        try {
+            status.textContent = "Generating Swahili voice with Tanzania Foundation AI…";
+            const response = await fetch(`${API_URL}/voice/tts`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ text: answer.slice(0, 1000) })
+            });
+            if (!response.ok) {
+                const data = await response.json().catch(() => ({}));
+                throw new Error(data.detail || `Voice service returned ${response.status}`);
+            }
+
+            const audioBlob = await response.blob();
+            if (!audioBlob.size || !audioBlob.type.includes("audio")) {
+                throw new Error("Voice service returned an invalid audio file.");
+            }
+
+            audioUrl = URL.createObjectURL(audioBlob);
+            const audio = new Audio(audioUrl);
+            status.textContent = "Speaking with the TFAI Swahili voice…";
+            await new Promise((resolve, reject) => {
+                audio.onended = resolve;
+                audio.onerror = () => reject(new Error("Could not play the generated voice."));
+                audio.play().catch(reject);
+            });
+            status.textContent = "Voice reply completed.";
+            return;
+        } catch (error) {
+            console.warn("TFAI Swahili TTS unavailable; using browser speech fallback:", error);
+            status.textContent = "TFAI voice unavailable; using browser voice fallback.";
+        } finally {
+            if (audioUrl) URL.revokeObjectURL(audioUrl);
+        }
+    }
+
+    // English voice, or a fallback if the TFAI voice service is unavailable.
+    if (window.speechSynthesis && typeof SpeechSynthesisUtterance !== "undefined") {
+        const utterance = new SpeechSynthesisUtterance(answer);
+        utterance.lang = language;
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.speak(utterance);
+    } else {
+        status.textContent = "Speech output is not supported by this browser.";
+    }
+}
+
 async function sendMessage(text) {
     text = text.trim();
 
@@ -283,11 +336,8 @@ async function sendMessage(text) {
 
         reply.textContent = answer;
         saveCurrentMessage("assistant", answer);
-        if (voiceReplyRequested && window.speechSynthesis && typeof SpeechSynthesisUtterance !== "undefined") {
-            const utterance = new SpeechSynthesisUtterance(answer);
-            utterance.lang = document.getElementById("voiceLanguage")?.value || "sw-TZ";
-            window.speechSynthesis.cancel();
-            window.speechSynthesis.speak(utterance);
+        if (voiceReplyRequested) {
+            await speakAssistantReply(answer);
         }
 
     } catch (error) {

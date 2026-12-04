@@ -13,6 +13,7 @@ from model.transformer import TanzaniaFoundationAI
 from settings import read_settings, write_settings, SettingsUpdate, require_admin
 from conversation_context import build_chat_prompt, encode_bounded_prompt
 from accounts_projects import router as accounts_projects_router, initialize_database
+from voice import router as voice_router
 
 BASE_DIR = Path(__file__).resolve().parent
 MODEL_DIR = BASE_DIR / "model"
@@ -51,6 +52,7 @@ app.add_middleware(
 
 
 app.include_router(accounts_projects_router)
+app.include_router(voice_router)
 
 
 class ChatTurn(BaseModel):
