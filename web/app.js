@@ -329,6 +329,8 @@ let accountToken = sessionStorage.getItem("tfai_access_token") || "";
 let accountMode = "login";
 let activeProjectId = null;
 let projectsCache = [];
+let activeAccountUserId = null;
+let cloudSyncAgain = false;
 
 async function accountRequest(path, options = {}) {
     const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
@@ -342,6 +344,7 @@ function accountStatus(message) {
     document.getElementById("accountStatus").textContent = message;
 }
 function setSignedIn(user) {
+    activeAccountUserId = String(user.id);
     document.getElementById("accountActions").hidden = true;
     document.getElementById("accountForm").hidden = true;
     document.getElementById("signedIn").hidden = false;
@@ -349,6 +352,7 @@ function setSignedIn(user) {
     accountStatus("Your projects are saved securely in the cloud.");
 }
 function setSignedOut() {
+    activeAccountUserId = null;
     accountToken = "";
     sessionStorage.removeItem("tfai_access_token");
     document.getElementById("accountActions").hidden = false;
@@ -498,7 +502,8 @@ function cloudConversationPayload(chat) {
 }
 
 function scheduleCloudChatSync() {
-    if (!accountToken || cloudSyncInProgress) return;
+    if (!accountToken) return;
+    if (cloudSyncInProgress) { cloudSyncAgain = true; return; }
     clearTimeout(cloudSyncTimer);
     cloudSyncTimer = setTimeout(() => syncAllChatsToCloud(), 700);
 }
@@ -518,13 +523,17 @@ async function syncAllChatsToCloud() {
         accountStatus("Cloud chat sync issue: " + error.message + ". Your browser copy is preserved.");
     } finally {
         cloudSyncInProgress = false;
+        if (cloudSyncAgain) { cloudSyncAgain = false; scheduleCloudChatSync(); }
     }
 }
 
 async function loadCloudChats() {
     if (!accountToken) return;
     try {
-        const localChats = Array.isArray(chats) ? chats.slice() : [];
+        const previousOwnerId = localStorage.getItem("tfai_chat_owner_id");
+        const sameAccount = previousOwnerId && activeAccountUserId && previousOwnerId === activeAccountUserId;
+        const legacyUnclaimedChats = !previousOwnerId;
+        const localChats = (sameAccount || legacyUnclaimedChats) && Array.isArray(chats) ? chats.slice() : [];
         const cloudChats = await accountRequest("/conversations");
         const cloudIds = new Set(cloudChats.map(chat => String(chat.id)));
         if (!cloudChats.length && localChats.length) {
@@ -555,6 +564,7 @@ async function loadCloudChats() {
             }
         }
         saveChats();
+        localStorage.setItem("tfai_chat_owner_id", activeAccountUserId || "");
         renderHistory();
         if (currentChatId && chats.some(chat => String(chat.id) === String(currentChatId))) {
             openChat(currentChatId);
