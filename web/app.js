@@ -132,6 +132,12 @@ function saveCurrentMessage(role, content) {
 function closeSidebar() {
     sidebar.classList.remove("open");
     overlay.classList.remove("active");
+    document.getElementById("rightPanel")?.classList.remove("open");
+}
+
+function openRightPanel() {
+    document.getElementById("rightPanel").classList.add("open");
+    overlay.classList.add("active");
 }
 
 function openSidebar() {
@@ -143,6 +149,10 @@ document.getElementById("menuButton")
     .addEventListener("click", openSidebar);
 
 document.getElementById("closeSidebar")
+    .addEventListener("click", closeSidebar);
+document.getElementById("toggleRightPanel")
+    .addEventListener("click", openRightPanel);
+document.getElementById("closeRightPanel")
     .addEventListener("click", closeSidebar);
 
 overlay.addEventListener("click", closeSidebar);
@@ -392,7 +402,9 @@ async function restoreAccount() {
 function renderProjects() {
     const list = document.getElementById("projectsList");
     list.innerHTML = "";
-    if (!accountToken) return;
+    const emptyState = document.getElementById("projectsEmpty");
+    if (!accountToken) { emptyState.hidden = false; return; }
+    emptyState.hidden = projectsCache.length > 0;
     const create = document.createElement("button");
     create.type = "button"; create.className = "project-new"; create.textContent = "+ New project";
     create.addEventListener("click", () => openProjectWorkspace(null));
@@ -459,8 +471,12 @@ document.getElementById("submitAccount").addEventListener("click", submitAccount
 document.getElementById("cancelAccount").addEventListener("click", () => { document.getElementById("accountForm").hidden = true; });
 document.getElementById("signOut").addEventListener("click", setSignedOut);
 document.getElementById("projectsToggle").addEventListener("click", () => {
-    if (!accountToken) { showAccountForm("login"); accountStatus("Sign in to access your private projects."); }
-    else { loadProjects(); }
+    if (!accountToken) {
+        showAccountForm("login");
+        accountStatus("Sign in to access your private projects.");
+    } else {
+        openProjectWorkspace(null);
+    }
 });
 document.getElementById("saveProject").addEventListener("click", saveProject);
 document.getElementById("deleteProject").addEventListener("click", deleteProject);
