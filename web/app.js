@@ -466,3 +466,202 @@ document.getElementById("saveProject").addEventListener("click", saveProject);
 document.getElementById("deleteProject").addEventListener("click", deleteProject);
 document.getElementById("closeProject").addEventListener("click", closeProjectWorkspace);
 restoreAccount();
+
+
+// ---------------------------------------------------------
+// CHATGPT-STYLE SIDEBARS + CHAT ORGANIZATION (browser-local)
+// ---------------------------------------------------------
+const chatSearchInput = document.getElementById("chatSearch");
+const archiveFilterButton = document.getElementById("archiveFilter");
+const rightPanel = document.getElementById("rightPanel");
+let showArchivedChats = false;
+
+function persistChatState() {
+    saveChats();
+    renderHistory();
+}
+function chatActionButton(label, action, chatId, danger = false) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    if (danger) button.classList.add("danger");
+    button.addEventListener("click", event => {
+        event.stopPropagation();
+        action(chatId);
+    });
+    return button;
+}
+function renderHistory() {
+    chatHistory.innerHTML = "";
+    const query = (chatSearchInput?.value || "").trim().toLowerCase();
+    const visible = chats
+        .filter(chat => Boolean(chat.archived) === showArchivedChats)
+        .filter(chat => !query || (chat.title || "").toLowerCase().includes(query) ||
+            (chat.messages || []).some(message => (message.content || "").toLowerCase().includes(query)))
+        .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) ||
+            Number(b.updatedAt || b.id) - Number(a.updatedAt || a.id));
+
+    if (!visible.length) {
+        const empty = document.createElement("div");
+        empty.className = "history-empty";
+        empty.textContent = query ? "No matching chats" : (showArchivedChats ? "No archived chats" : "Your conversations will appear here");
+        chatHistory.appendChild(empty);
+        return;
+    }
+
+    visible.forEach(chat => {
+        const row = document.createElement("div");
+        row.className = "history-row" + (chat.id === currentChatId ? " active" : "");
+        const open = document.createElement("button");
+        open.type = "button";
+        open.className = "history-item";
+        open.title = chat.title || "New chat";
+        const pin = chat.pinned ? "📌 " : "";
+        open.textContent = pin + (chat.title || "New chat");
+        open.addEventListener("click", () => openChat(chat.id));
+        row.appendChild(open);
+
+        const more = document.createElement("button");
+        more.type = "button";
+        more.className = "chat-more";
+        more.textContent = "•••";
+        more.title = "Chat actions";
+        more.setAttribute("aria-label", "Chat actions");
+        const menu = document.createElement("div");
+        menu.className = "chat-action-menu";
+        menu.hidden = true;
+        const actions = [
+            [chat.pinned ? "Unpin" : "Pin", id => updateChat(id, { pinned: !chat.pinned })],
+            ["Rename", renameChat],
+            [chat.archived ? "Unarchive" : "Archive", id => updateChat(id, { archived: !chat.archived })],
+            ["Share", shareChat],
+            ["Move to project", moveChatToProject],
+            ["Delete", deleteChat, true]
+        ];
+        actions.forEach(([label, fn, danger]) => menu.appendChild(chatActionButton(label, fn, chat.id, danger)));
+        more.addEventListener("click", event => {
+            event.stopPropagation();
+            document.querySelectorAll(".chat-action-menu").forEach(other => { if (other !== menu) other.hidden = true; });
+            menu.hidden = !menu.hidden;
+        });
+        row.append(more, menu);
+        chatHistory.appendChild(row);
+    });
+}
+function updateChat(id, patch) {
+    const chat = chats.find(item => item.id === id);
+    if (!chat) return;
+    Object.assign(chat, patch, { updatedAt: Date.now() });
+    persistChatState();
+}
+function renameChat(id) {
+    const chat = chats.find(item => item.id === id);
+    if (!chat) return;
+    const name = prompt("Enter a new chat name:", chat.title || "New chat");
+    if (name === null || !name.trim()) return;
+    updateChat(id, { title: name.trim().slice(0, 100) });
+}
+function deleteChat(id) {
+    if (!confirm("Delete this conversation from this browser? This cannot be undone.")) return;
+    chats = chats.filter(item => item.id !== id);
+    if (currentChatId === id) startNewChat();
+    persistChatState();
+}
+async function shareChat(id) {
+    const chat = chats.find(item => item.id === id);
+    if (!chat) return;
+    const text = (chat.title || "Tanzania Foundation AI chat") + "\n\n" +
+        (chat.messages || []).map(message => (message.role === "user" ? "You: " : "Tanzania AI: ") + message.content).join("\n\n");
+    try {
+        if (navigator.share) await navigator.share({ title: chat.title || "Tanzania AI chat", text });
+        else if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(text);
+            alert("Chat copied. You can now share it.");
+        } else {
+            prompt("Copy this conversation:", text);
+        }
+    } catch (error) {
+        if (error.name !== "AbortError") alert("Could not share this chat.");
+    }
+}
+function moveChatToProject(id) {
+    if (!accountToken) {
+        openRightPanel();
+        showAccountForm("login");
+        accountStatus("Sign in to move chats into your cloud projects.");
+        return;
+    }
+    if (!projectsCache.length) {
+        openRightPanel();
+        loadProjects().then(() => {
+            if (!projectsCache.length) alert("Create a project first in My Projects.");
+            else moveChatToProject(id);
+        });
+        return;
+    }
+    const choices = projectsCache.map((project, index) => (index + 1) + ". " + project.name).join("\n");
+    const selected = prompt("Choose a project number:\n" + choices);
+    if (selected === null) return;
+    const project = projectsCache[Number(selected) - 1];
+    if (!project) { alert("Invalid project number."); return; }
+    const chat = chats.find(item => item.id === id);
+    if (!chat) return;
+    chat.projectId = project.id;
+    chat.projectName = project.name;
+    persistChatState();
+    alert("Chat linked to " + project.name + " in this browser. Cloud chat syncing is not enabled yet.");
+}
+function openRightPanel() {
+    rightPanel.classList.add("visible");
+    document.body.classList.add("right-panel-open");
+}
+function closeRightPanel() {
+    rightPanel.classList.remove("visible");
+    document.body.classList.remove("right-panel-open");
+}
+document.getElementById("sidebarCollapse").addEventListener("click", () => {
+    if (window.matchMedia("(max-width: 800px)").matches) {
+        openSidebar();
+        return;
+    }
+    document.body.classList.toggle("sidebar-collapsed");
+    localStorage.setItem("tfai_sidebar_collapsed", document.body.classList.contains("sidebar-collapsed") ? "1" : "0");
+});
+if (localStorage.getItem("tfai_sidebar_collapsed") === "1" && window.innerWidth > 800) {
+    document.body.classList.add("sidebar-collapsed");
+}
+document.getElementById("rightPanelToggle").addEventListener("click", () => {
+    rightPanel.classList.toggle("visible");
+    document.body.classList.toggle("right-panel-open", rightPanel.classList.contains("visible"));
+    if (rightPanel.classList.contains("visible") && accountToken) loadProjects();
+});
+document.getElementById("closeRightPanel").addEventListener("click", closeRightPanel);
+document.getElementById("rightSettingsToggle").addEventListener("click", () => {
+    settingsPanel.hidden = !settingsPanel.hidden;
+    if (!settingsPanel.hidden) loadAISettings();
+});
+chatSearchInput.addEventListener("input", renderHistory);
+archiveFilterButton.addEventListener("click", () => {
+    showArchivedChats = !showArchivedChats;
+    archiveFilterButton.classList.toggle("selected", showArchivedChats);
+    archiveFilterButton.lastElementChild.textContent = showArchivedChats ? "Back to chats" : "Archived chats";
+    renderHistory();
+});
+document.addEventListener("click", event => {
+    if (!event.target.closest(".history-row")) {
+        document.querySelectorAll(".chat-action-menu").forEach(menu => { menu.hidden = true; });
+    }
+});
+const originalSaveCurrentMessage = saveCurrentMessage;
+saveCurrentMessage = function(role, content) {
+    originalSaveCurrentMessage(role, content);
+    const chat = chats.find(item => item.id === currentChatId);
+    if (chat) chat.updatedAt = Date.now();
+    persistChatState();
+};
+const originalStartNewChat = startNewChat;
+startNewChat = function() {
+    originalStartNewChat();
+    renderHistory();
+};
+renderHistory();
