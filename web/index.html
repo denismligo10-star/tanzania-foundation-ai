@@ -23,7 +23,23 @@
             <span>＋</span> New chat
         </button>
 
-        <button class="settings-toggle" id="settingsToggle" type="button">⚙ AI Settings</button>
+        <section class="account-panel" id="accountPanel">
+            <div class="account-actions" id="accountActions">
+                <button type="button" id="showLogin">Sign in</button>
+                <button type="button" id="showRegister">Create account</button>
+            </div>
+            <div id="accountForm" hidden>
+                <strong id="accountFormTitle">Sign in</strong>
+                <input id="accountEmail" type="email" autocomplete="email" placeholder="Email address">
+                <input id="accountPassword" type="password" autocomplete="current-password" placeholder="Password (10+ characters)">
+                <button type="button" id="submitAccount">Continue</button>
+                <button type="button" id="cancelAccount" class="text-action">Cancel</button>
+            </div>
+            <div id="signedIn" hidden><span id="accountLabel"></span><button type="button" id="signOut">Sign out</button></div>
+            <small id="accountStatus" aria-live="polite">Sign in to save projects in the cloud.</small>
+        </section>
+        <button class="projects-toggle" id="projectsToggle" type="button">▣ My Projects</button>
+        <div class="settings-toggle" id="settingsToggle" type="button">⚙ AI Settings</button>
         <div class="settings-panel" id="settingsPanel" hidden>
             <div class="settings-heading">AI Settings</div>
             <label>Admin token<input id="adminToken" type="password" autocomplete="off" placeholder="Enter server admin token"></label>
@@ -34,7 +50,7 @@
             <button type="button" id="loadDiagnostics" class="settings-action secondary">Refresh diagnostics</button>
             <pre id="settingsStatus" aria-live="polite">Settings not loaded.</pre>
         </div>
-        <div class="history-title">Recent chats</div>
+        <div class="projects-list" id="projectsList"></div>\n        <div class="history-title">Recent chats</div>
         <div id="chatHistory" class="chat-history"></div>
 
         <div class="sidebar-bottom">
@@ -89,6 +105,14 @@
             </div>
 
             <div id="messages" class="messages"></div>
+            <section class="project-workspace" id="projectWorkspace" hidden>
+                <div class="project-workspace-head"><strong id="projectHeading">Project workspace</strong><button type="button" id="closeProject">Close</button></div>
+                <label>Project name<input id="projectName" maxlength="120"></label>
+                <label>Description<input id="projectDescription" maxlength="4000"></label>
+                <label>Project notes, code or research<textarea id="projectContent" rows="12" maxlength="200000" placeholder="Write or paste your project content here..."></textarea></label>
+                <div class="project-actions"><button type="button" id="saveProject">Save project</button><button type="button" id="deleteProject" class="danger">Delete</button></div>
+                <p id="projectStatus" aria-live="polite"></p>
+            </section>
         </section>
 
         <footer class="composer-area">
