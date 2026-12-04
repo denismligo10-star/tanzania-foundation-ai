@@ -61,8 +61,15 @@ class ChatRequest(BaseModel):
 
 @app.on_event("startup")
 def load_tfai():
-    initialize_database()
     global model, tokenizer, model_status, model_config
+    try:
+        initialize_database()
+        print("TFAI CLOUD DATABASE INITIALIZED")
+    except Exception as error:
+        # Keep the AI API available if PostgreSQL is temporarily unreachable.
+        # Account/project requests will report a database error until it recovers.
+        print("TFAI CLOUD DATABASE INITIALIZATION FAILED:", str(error))
+
     try:
         for file_path in [CONFIG_PATH, TOKENIZER_PATH, WEIGHTS_PATH]:
             if not file_path.exists():
