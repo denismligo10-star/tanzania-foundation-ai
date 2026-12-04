@@ -35,7 +35,7 @@ FOLLOW_UP_PHRASES = (
 
 def is_contextual_follow_up(message: str) -> bool:
     """Return True for common short requests that depend on prior context."""
-    normalized = re.sub(r"[^\\w\\s]", " ", message.casefold(), flags=re.UNICODE)
+    normalized = re.sub(r"[^\w\s]", " ", message.casefold(), flags=re.UNICODE)
     normalized = " ".join(normalized.split())
     return any(
         normalized == phrase or normalized.startswith(phrase + " ")
