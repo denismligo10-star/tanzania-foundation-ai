@@ -195,7 +195,7 @@ def chat(request: ChatRequest):
             prompt = message
 
         context_limit = int(model_config.get("block_size", 512))
-        encoded = tokenizer.encode(prompt).ids[-context_limit:]
+        encoded = tokenizer.encode(prompt).ids[-max(1, context_limit - 1):]
         input_ids = torch.tensor([[2] + encoded], dtype=torch.long, device=DEVICE)
 
         with generation_lock:
