@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from model.transformer import TanzaniaFoundationAI
 from settings import read_settings, write_settings, SettingsUpdate, require_admin
 from accounts_projects import router as accounts_projects_router, initialize_database
+from accounts_projects import router as accounts_projects_router, initialize_database
 
 BASE_DIR = Path(__file__).resolve().parent
 MODEL_DIR = BASE_DIR / "model"
@@ -48,6 +49,9 @@ app.add_middleware(
 )
 
 
+app.include_router(accounts_projects_router)
+
+
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
     # Omitted values use the current server-side AI Settings.
@@ -58,6 +62,7 @@ class ChatRequest(BaseModel):
 
 @app.on_event("startup")
 def load_tfai():
+    initialize_database()
     global model, tokenizer, model_status, model_config
     try:
         for file_path in [CONFIG_PATH, TOKENIZER_PATH, WEIGHTS_PATH]:
