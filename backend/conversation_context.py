@@ -7,6 +7,7 @@ explicitly refer to the immediately preceding exchange.
 from __future__ import annotations
 
 from collections.abc import Iterable
+import re
 from typing import Any
 
 FOLLOW_UP_PHRASES = (
@@ -34,7 +35,8 @@ FOLLOW_UP_PHRASES = (
 
 def is_contextual_follow_up(message: str) -> bool:
     """Return True for common short requests that depend on prior context."""
-    normalized = " ".join(message.casefold().strip().rstrip("?.!").split())
+    normalized = re.sub(r"[^\\w\\s]", " ", message.casefold(), flags=re.UNICODE)
+    normalized = " ".join(normalized.split())
     return any(
         normalized == phrase or normalized.startswith(phrase + " ")
         for phrase in FOLLOW_UP_PHRASES
