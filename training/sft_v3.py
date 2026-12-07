@@ -107,8 +107,8 @@ def messages_to_examples(records: list[dict[str, Any]], tokenizer: Tokenizer,
                     input_ids = input_ids[-block_size:]
                 prefix_len = 1 + len(prompt_ids)
                 targets = [-100] * len(input_ids)
-                for pos in range(prefix_len, len(input_ids) - 1):
-                    targets[pos] = input_ids[pos + 1]
+                for pos in range(prefix_len, len(input_ids)):
+                    targets[pos] = input_ids[pos]
                 if any(value != -100 for value in targets):
                     examples.append({
                         "input_ids": input_ids,
