@@ -18,7 +18,7 @@ jobs:
         with:
           node-version: "20"
       - name: Compile Python sources
-        run: python -m compileall -q backend
+        run: python -m compileall -q backend training
       - name: Run conversation-context tests
         run: PYTHONPATH=backend python -m unittest discover -s backend/tests -v
       - name: Check frontend JavaScript syntax
