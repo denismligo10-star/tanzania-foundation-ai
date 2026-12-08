@@ -18,7 +18,10 @@ import torch
 import torch.nn.functional as F
 from torch.utils.data import DataLoader, Dataset
 from tokenizers import Tokenizer
-from approval import is_approved, unique_approved
+try:
+    from .approval import is_approved, unique_approved
+except ImportError:  # direct execution: python training/sft_v3.py
+    from approval import is_approved, unique_approved
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
