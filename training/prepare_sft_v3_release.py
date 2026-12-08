@@ -36,10 +36,14 @@ def read_jsonl(path: Path) -> list[dict[str, Any]]:
     return rows
 
 def identity(record: dict[str, Any]) -> str:
-    value = str(record.get("id", "")).strip()
-    if not value:
-        raise ValueError("Every train/test record must have a stable non-empty id.")
-    return value
+    # Match approval.unique_approved and evaluate_sft_v3: records without an
+    # explicit ID receive a deterministic content hash rather than crashing.
+    value = str(record.get("id") or "").strip()
+    if value:
+        return value
+    return hashlib.sha256(
+        json.dumps(record, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    ).hexdigest()
 
 def write_report(path: Path, report: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
