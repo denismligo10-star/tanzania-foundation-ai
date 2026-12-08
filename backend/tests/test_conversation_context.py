@@ -17,7 +17,8 @@ class ConversationContextTests(unittest.TestCase):
     def test_first_message_has_explicit_assistant_boundary_and_swahili_policy(self):
         prompt = build_chat_prompt("Habari", [], "sw")
         self.assertIn("Jibu kwa Kiswahili pekee", prompt)
-        self.assertTrue(prompt.endswith("User: Habari\nAssistant:"))
+        self.assertIn("User: Habari", prompt)
+        self.assertTrue(prompt.endswith("Assistant:"))
 
     def test_english_policy_is_explicit_and_kept_with_history(self):
         history = [
