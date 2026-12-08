@@ -74,9 +74,6 @@ def build_chat_prompt(
         speaker = "User" if role == "user" else "Assistant"
         turns.append(f"{speaker}: {content}")
 
-    if len(turns) == 1:
-        return "\n".join([*turns, f"User: {current}", "Assistant:"])
-
     if is_contextual_follow_up(current):
         turns.append(
             "Follow-up guidance: The latest user message refers to the "
