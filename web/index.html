@@ -85,6 +85,13 @@
             <button class="menu-button" id="menuButton" aria-label="Open menu">☰</button>
             <button class="right-panel-toggle" id="rightPanelToggle" type="button">Account</button>
             <div class="mobile-brand">Tanzania <span>AI</span></div>
+            <label class="conversation-language-control" for="conversationLanguage">
+                <span>Conversation language</span>
+                <select id="conversationLanguage" aria-label="Conversation language">
+                    <option value="sw">Kiswahili</option>
+                    <option value="en">English</option>
+                </select>
+            </label>
             <div class="model-label">
                 <span class="status-dot"></span>
                 Foundation AI
@@ -130,7 +137,6 @@
 
         <footer class="composer-area">
             <form id="chatForm" class="composer">
-                <select id="voiceLanguage" class="voice-language" aria-label="Voice language" title="Voice language"><option value="sw-TZ">Kiswahili</option><option value="en-US">English</option></select>
                 <button type="button" id="voiceButton" class="voice-button" aria-label="Start voice chat" title="Voice chat">🎙</button>
                 <textarea id="messageInput" rows="1"
                     placeholder="Andika ujumbe wako hapa..."

@@ -1,5 +1,5 @@
 
-const API_URL = "https://tanzania-foundation-ai.onrender.com";
+const API_URL = "https://tanzania-foundation-ai-language-preview-n7qq.onrender.com";
 
 const body = document.body;
 const themeToggle = document.getElementById("themeToggle");
@@ -13,6 +13,16 @@ const newChatButton = document.getElementById("newChat");
 const chatHistory = document.getElementById("chatHistory");
 const sidebar = document.getElementById("sidebar");
 const overlay = document.getElementById("overlay");
+const conversationLanguageSelect = document.getElementById("conversationLanguage");
+
+function getConversationLanguage() {
+    return conversationLanguageSelect?.value === "en" ? "en" : "sw";
+}
+
+function applyConversationLanguage(language) {
+    const selected = language === "en" ? "en" : "sw";
+    if (conversationLanguageSelect) conversationLanguageSelect.value = selected;
+}
 
 let chats = JSON.parse(localStorage.getItem("tanzania_ai_chats") || "[]");
 let currentChatId = null;
@@ -78,6 +88,8 @@ function addMessage(role, content) {
 
 function startNewChat() {
     currentChatId = createId();
+    const preferredLanguage = localStorage.getItem("tfai_default_conversation_language") || "sw";
+    applyConversationLanguage(preferredLanguage);
     messages.innerHTML = "";
     welcome.style.display = "block";
     messageInput.value = "";
@@ -89,6 +101,7 @@ function openChat(id) {
     if (!chat) return;
 
     currentChatId = id;
+    applyConversationLanguage(chat.language || "sw");
     messages.innerHTML = "";
     welcome.style.display = "none";
 
@@ -106,6 +119,7 @@ function saveCurrentMessage(role, content) {
         chat = {
             id: currentChatId || createId(),
             title: role === "user" ? content.slice(0, 35) : "New chat",
+            language: getConversationLanguage(),
             messages: []
         };
 
@@ -113,6 +127,7 @@ function saveCurrentMessage(role, content) {
         chats.push(chat);
     }
 
+    if (!["sw", "en"].includes(chat.language)) chat.language = getConversationLanguage();
     chat.messages.push({ role, content });
     saveChats();
     renderHistory();
@@ -224,12 +239,10 @@ document.getElementById("loadDiagnostics").addEventListener("click", async () =>
     }
 });
 
-function speakAssistantReply(answer) {
-    const language = document.getElementById("voiceLanguage")?.value || "sw-TZ";
+async function speakAssistantReply(answer) {
+    const language = getConversationLanguage() === "en" ? "en-US" : "sw-TZ";
     const status = document.getElementById("voiceStatus");
 
-    // Use the device/browser speech engine. This avoids loading a second ML
-    // model on the small Render API instance and keeps chat replies on-device.
     if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === "undefined") {
         if (status) status.textContent = "Speech output is not supported by this browser.";
         return;
@@ -238,39 +251,63 @@ function speakAssistantReply(answer) {
     const synth = window.speechSynthesis;
     synth.cancel();
 
-    return new Promise((resolve) => {
+    // Some browsers populate their voice list asynchronously after page load.
+    let voices = synth.getVoices();
+    if (!voices.length) {
+        voices = await new Promise(resolve => {
+            let settled = false;
+            const finish = () => {
+                if (settled) return;
+                settled = true;
+                synth.removeEventListener?.("voiceschanged", onVoicesChanged);
+                clearTimeout(timeoutId);
+                resolve(synth.getVoices());
+            };
+            const onVoicesChanged = () => finish();
+            const timeoutId = setTimeout(finish, 700);
+            synth.addEventListener?.("voiceschanged", onVoicesChanged, { once: true });
+        });
+    }
+
+    return new Promise(resolve => {
         const utterance = new SpeechSynthesisUtterance(answer);
         utterance.lang = language;
         utterance.rate = 0.96;
         utterance.pitch = 1;
 
-        const voices = synth.getVoices();
-        const requestedLanguage = language.toLowerCase().replace("_", "-");
-        const languagePrefix = requestedLanguage.split("-")[0];
+        const prefix = language.split("-")[0].toLowerCase();
+        const matchingVoices = voices.filter(voice =>
+            String(voice.lang || "").toLowerCase().startsWith(prefix)
+        );
         const selectedVoice =
-            voices.find((voice) => voice.lang.toLowerCase() === requestedLanguage) ||
-            voices.find((voice) => voice.lang.toLowerCase().startsWith(languagePrefix + "-")) ||
-            voices.find((voice) => voice.lang.toLowerCase() === languagePrefix);
+            matchingVoices.find(voice => voice.lang.toLowerCase() === language.toLowerCase()) ||
+            matchingVoices[0];
 
         if (selectedVoice) {
             utterance.voice = selectedVoice;
             if (status) status.textContent = "Speaking with " + selectedVoice.name + "…";
         } else if (status) {
-            status.textContent = languagePrefix === "sw"
-                ? "No Swahili voice is installed on this device. Using its default voice; install a Swahili speech voice for better pronunciation."
-                : "Using the device voice…";
+            status.textContent = prefix === "sw"
+                ? "No Swahili voice is installed. The browser will try its configured voice; install a Swahili voice for better pronunciation."
+                : "No English voice was found. The browser will use its configured voice.";
         }
 
+        let completed = false;
+        const finish = () => {
+            if (completed) return;
+            completed = true;
+            resolve();
+        };
         utterance.onstart = () => {
-            if (status && selectedVoice) status.textContent = "Speaking…";
+            if (status) status.textContent = "Speaking…";
         };
         utterance.onend = () => {
             if (status) status.textContent = "Voice reply completed.";
-            resolve();
+            finish();
         };
-        utterance.onerror = (event) => {
+        utterance.onerror = event => {
             if (status) status.textContent = "Browser voice could not speak this reply: " + (event.error || "unknown error");
-            resolve();
+            finish();
         };
 
         synth.speak(utterance);
@@ -291,7 +328,10 @@ async function sendMessage(text) {
     messageInput.value = "";
     messageInput.style.height = "auto";
 
-    const reply = addMessage("assistant", "Tanzania AI inafikiria...");
+    const reply = addMessage(
+        "assistant",
+        getConversationLanguage() === "en" ? "Tanzania AI is thinking..." : "Tanzania AI inafikiria..."
+    );
 
     try {
         const response = await fetch(`${API_URL}/chat`, {
@@ -301,6 +341,7 @@ async function sendMessage(text) {
             },
             body: JSON.stringify({
                 message: text,
+                language: getConversationLanguage(),
                 history: (() => {
                     const active = chats.find(chat => String(chat.id) === String(currentChatId));
                     // The current user message has already been saved locally;
@@ -329,8 +370,9 @@ async function sendMessage(text) {
         }
 
     } catch (error) {
-        const errorMessage =
-            "Imeshindikana kupata jibu kutoka kwenye AI: " + error.message;
+        const errorMessage = getConversationLanguage() === "en"
+            ? "Could not get a response from the AI: " + error.message
+            : "Imeshindikana kupata jibu kutoka kwenye AI: " + error.message;
 
         reply.textContent = errorMessage;
         saveCurrentMessage("assistant", errorMessage);
@@ -553,6 +595,7 @@ function cloudConversationPayload(chat) {
     return {
         client_id: String(chat.id),
         title: (chat.title || "New chat").slice(0, 120),
+        language: chat.language === "en" ? "en" : "sw",
         messages: (chat.messages || []).slice(-500).map(message => ({
             role: ["user", "assistant", "system"].includes(message.role) ? message.role : "user",
             content: String(message.content || "").slice(0, 20000)
@@ -607,6 +650,7 @@ async function loadCloudChats() {
             chats = cloudChats.map(chat => ({
                 id: String(chat.id),
                 title: chat.title || "New chat",
+                language: chat.language === "en" ? "en" : "sw",
                 messages: Array.isArray(chat.messages) ? chat.messages : [],
                 pinned: Boolean(chat.pinned),
                 archived: Boolean(chat.archived),
@@ -836,6 +880,17 @@ rightPanelResize.addEventListener("keydown", event => {
     event.preventDefault();
     applyRightPanelWidth((rightPanel.getBoundingClientRect().width || 310) + (event.key === "ArrowLeft" ? 20 : -20), true);
 });
+conversationLanguageSelect?.addEventListener("change", () => {
+    const language = getConversationLanguage();
+    localStorage.setItem("tfai_default_conversation_language", language);
+    const activeChat = chats.find(chat => String(chat.id) === String(currentChatId));
+    if (activeChat) {
+        activeChat.language = language;
+        activeChat.updatedAt = Date.now();
+        persistChatState();
+    }
+});
+
 chatSearchInput.addEventListener("input", renderHistory);
 archiveFilterButton.addEventListener("click", () => {
     showArchivedChats = !showArchivedChats;
@@ -930,7 +985,7 @@ renderHistory();
             return;
         }
         finalTranscript = "";
-        recognition.lang = language.value || "sw-TZ";
+        recognition.lang = getConversationLanguage() === "en" ? "en-US" : "sw-TZ";
         try { recognition.start(); }
         catch (error) { status.textContent = "Could not start microphone: " + error.message; }
     });

@@ -14,8 +14,37 @@ class FakeTokenizer:
 
 
 class ConversationContextTests(unittest.TestCase):
-    def test_first_message_has_explicit_assistant_boundary(self):
-        self.assertEqual(build_chat_prompt("Habari", []), "User: Habari\nAssistant:")
+    def test_first_message_has_explicit_assistant_boundary_and_swahili_policy(self):
+        prompt = build_chat_prompt("Habari", [], "sw")
+        self.assertIn("Jibu kwa Kiswahili pekee", prompt)
+        self.assertIn("User: Habari", prompt)
+        self.assertTrue(prompt.endswith("Assistant:"))
+
+    def test_english_policy_is_explicit_and_kept_with_history(self):
+        history = [
+            SimpleNamespace(role="user", content="What is AI?"),
+            SimpleNamespace(role="assistant", content="AI is a field of computing."),
+        ]
+        prompt = build_chat_prompt("Explain more", history, "en")
+        self.assertIn("Respond in English only", prompt)
+        self.assertIn("User: What is AI?", prompt)
+        self.assertTrue(prompt.endswith("Assistant:"))
+
+    def test_single_history_turn_keeps_selected_language_policy(self):
+        history = [SimpleNamespace(role="user", content="What is Tanzania?")]
+        english_prompt = build_chat_prompt("Explain more", history, "en")
+        swahili_prompt = build_chat_prompt("Eleza zaidi", history, "sw")
+        self.assertIn("Respond in English only", english_prompt)
+        self.assertIn("User: What is Tanzania?", english_prompt)
+        self.assertIn("User: Explain more", english_prompt)
+        self.assertIn("Jibu kwa Kiswahili pekee", swahili_prompt)
+        self.assertIn("User: Eleza zaidi", swahili_prompt)
+        self.assertTrue(english_prompt.endswith("Assistant:"))
+        self.assertTrue(swahili_prompt.endswith("Assistant:"))
+
+    def test_unknown_language_falls_back_to_swahili(self):
+        prompt = build_chat_prompt("Habari", [], "fr")
+        self.assertIn("Jibu kwa Kiswahili pekee", prompt)
 
     def test_second_question_contains_first_exchange(self):
         history = [

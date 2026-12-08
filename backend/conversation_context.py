@@ -43,9 +43,28 @@ def is_contextual_follow_up(message: str) -> bool:
     )
 
 
-def build_chat_prompt(message: str, history: Iterable[Any] = ()) -> str:
-    """Format recent user/assistant turns plus the new user message."""
+def build_chat_prompt(
+    message: str,
+    history: Iterable[Any] = (),
+    language: str = "sw",
+) -> str:
+    """Format dialogue context with a strict per-conversation response language."""
     current = message.strip()
+    selected_language = "en" if language == "en" else "sw"
+    if selected_language == "en":
+        instruction = (
+            "Respond in English only for this entire conversation. "
+            "Keep explanations, questions, and follow-up answers in English. "
+            "Do not switch languages just because the user includes words from another language. "
+            "Keep proper names, quoted text, and code unchanged when needed."
+        )
+    else:
+        instruction = (
+            "Jibu kwa Kiswahili pekee katika mazungumzo haya yote. "
+            "Maelezo, maswali, na majibu ya ufuatiliaji yawe kwa Kiswahili. "
+            "Usibadilishe lugha kwa sababu tu mtumiaji ametumia maneno ya lugha nyingine. "
+            "Hifadhi majina maalumu, nukuu, na msimbo kama inavyohitajika."
+        )
     turns: list[str] = []
     for turn in list(history)[-20:]:
         role = getattr(turn, "role", None)
@@ -55,9 +74,6 @@ def build_chat_prompt(message: str, history: Iterable[Any] = ()) -> str:
         speaker = "User" if role == "user" else "Assistant"
         turns.append(f"{speaker}: {content}")
 
-    if not turns:
-        return f"User: {current}\nAssistant:"
-
     if is_contextual_follow_up(current):
         turns.append(
             "Follow-up guidance: The latest user message refers to the "
@@ -65,6 +81,9 @@ def build_chat_prompt(message: str, history: Iterable[Any] = ()) -> str:
             "use the earlier details; do not treat the request as standalone."
         )
     turns.append(f"User: {current}")
+    # Put the policy immediately before generation so it remains prominent
+    # even when the prompt is truncated to the model's context window.
+    turns.append(f"System: Language instruction: {instruction}")
     turns.append("Assistant:")
     return "\n".join(turns)
 
