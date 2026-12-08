@@ -1,5 +1,5 @@
 
-const API_URL = "https://tanzania-foundation-ai-staging.onrender.com";
+const API_URL = "https://tanzania-foundation-ai-staging-api.onrender.com";
 
 const body = document.body;
 const themeToggle = document.getElementById("themeToggle");
