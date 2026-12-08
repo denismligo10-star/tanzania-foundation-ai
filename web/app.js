@@ -52,18 +52,6 @@ function createId() {
     return Date.now().toString();
 }
 
-function renderHistory() {
-    chatHistory.innerHTML = "";
-
-    chats.slice().reverse().forEach(chat => {
-        const item = document.createElement("div");
-        item.className = "history-item";
-        item.textContent = chat.title || "New chat";
-        item.addEventListener("click", () => openChat(chat.id));
-        chatHistory.appendChild(item);
-    });
-}
-
 function addMessage(role, content) {
     const wrapper = document.createElement("div");
     wrapper.className = `message ${role}`;
@@ -381,8 +369,6 @@ document.querySelectorAll(".suggestion").forEach(button => {
 });
 
 loadTheme();
-renderHistory();
-startNewChat();
 
 
 // ---------------------------------------------------------
@@ -426,6 +412,8 @@ function setSignedOut() {
     document.getElementById("signedIn").hidden = true;
     projectsCache = [];
     renderProjects();
+    document.getElementById("projectsList").hidden = true;
+    document.getElementById("projectsToggle").setAttribute("aria-expanded", "false");
     closeProjectWorkspace();
     accountStatus("Sign in to save projects in the cloud.");
 }
@@ -530,8 +518,16 @@ document.getElementById("submitAccount").addEventListener("click", submitAccount
 document.getElementById("cancelAccount").addEventListener("click", () => { document.getElementById("accountForm").hidden = true; });
 document.getElementById("signOut").addEventListener("click", setSignedOut);
 document.getElementById("projectsToggle").addEventListener("click", () => {
-    if (!accountToken) { showAccountForm("login"); accountStatus("Sign in to access your private projects."); }
-    else { loadProjects(); }
+    const list = document.getElementById("projectsList");
+    if (!accountToken) {
+        openRightPanel();
+        showAccountForm("login");
+        accountStatus("Sign in to access your private projects.");
+        return;
+    }
+    list.hidden = !list.hidden;
+    document.getElementById("projectsToggle").setAttribute("aria-expanded", String(!list.hidden));
+    if (!list.hidden) loadProjects();
 });
 document.getElementById("saveProject").addEventListener("click", saveProject);
 document.getElementById("deleteProject").addEventListener("click", deleteProject);
@@ -799,11 +795,47 @@ if (localStorage.getItem("tfai_sidebar_collapsed") === "1" && window.innerWidth 
     document.body.classList.add("sidebar-collapsed");
 }
 document.getElementById("rightPanelToggle").addEventListener("click", () => {
-    rightPanel.classList.toggle("visible");
-    document.body.classList.toggle("right-panel-open", rightPanel.classList.contains("visible"));
-    if (rightPanel.classList.contains("visible") && accountToken) loadProjects();
+    if (rightPanel.classList.contains("visible")) closeRightPanel();
+    else openRightPanel();
 });
 document.getElementById("closeRightPanel").addEventListener("click", closeRightPanel);
+
+const rightPanelResize = document.getElementById("rightPanelResize");
+const RIGHT_PANEL_MIN_WIDTH = 260;
+const RIGHT_PANEL_MAX_WIDTH = 520;
+let resizePointerId = null, resizeStartX = 0, resizeStartWidth = 310;
+function applyRightPanelWidth(width, persist = false) {
+    if (window.matchMedia("(max-width: 800px)").matches) return;
+    const maxWidth = Math.min(RIGHT_PANEL_MAX_WIDTH, Math.floor(window.innerWidth * 0.45));
+    const bounded = Math.max(RIGHT_PANEL_MIN_WIDTH, Math.min(maxWidth, Math.round(width)));
+    rightPanel.style.width = bounded + "px";
+    rightPanel.style.flexBasis = bounded + "px";
+    if (persist) localStorage.setItem("tfai_right_panel_width", String(bounded));
+}
+const savedRightPanelWidth = Number(localStorage.getItem("tfai_right_panel_width"));
+if (Number.isFinite(savedRightPanelWidth) && savedRightPanelWidth > 0) applyRightPanelWidth(savedRightPanelWidth);
+rightPanelResize.addEventListener("pointerdown", event => {
+    if (window.matchMedia("(max-width: 800px)").matches) return;
+    resizePointerId = event.pointerId; resizeStartX = event.clientX;
+    resizeStartWidth = rightPanel.getBoundingClientRect().width || 310;
+    rightPanelResize.setPointerCapture(event.pointerId);
+    document.body.classList.add("resizing-right-panel"); event.preventDefault();
+});
+rightPanelResize.addEventListener("pointermove", event => {
+    if (resizePointerId === event.pointerId) applyRightPanelWidth(resizeStartWidth + resizeStartX - event.clientX);
+});
+function finishRightPanelResize(event) {
+    if (resizePointerId !== event.pointerId) return;
+    resizePointerId = null; document.body.classList.remove("resizing-right-panel");
+    applyRightPanelWidth(rightPanel.getBoundingClientRect().width || resizeStartWidth, true);
+}
+rightPanelResize.addEventListener("pointerup", finishRightPanelResize);
+rightPanelResize.addEventListener("pointercancel", finishRightPanelResize);
+rightPanelResize.addEventListener("keydown", event => {
+    if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+    event.preventDefault();
+    applyRightPanelWidth((rightPanel.getBoundingClientRect().width || 310) + (event.key === "ArrowLeft" ? 20 : -20), true);
+});
 chatSearchInput.addEventListener("input", renderHistory);
 archiveFilterButton.addEventListener("click", () => {
     showArchivedChats = !showArchivedChats;
@@ -904,3 +936,6 @@ renderHistory();
     });
 
 })();
+
+// Initialize the UI after all lexical declarations and event handlers are ready.
+startNewChat();

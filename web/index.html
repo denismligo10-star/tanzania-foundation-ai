@@ -21,6 +21,10 @@
         </div>
         <label class="chat-search"><span>⌕</span><input id="chatSearch" type="search" placeholder="Search chats..." aria-label="Search chats"></label>
         <button class="archive-filter" id="archiveFilter" type="button"><span>▣</span><span>Archived chats</span></button>
+        <section class="sidebar-projects" aria-label="My Projects">
+            <button class="projects-toggle" id="projectsToggle" type="button" aria-expanded="false">▣ My Projects</button>
+            <div class="projects-list" id="projectsList" hidden></div>
+        </section>
 
         <button class="new-chat" id="newChat">
             <span>＋</span> New chat
@@ -45,7 +49,8 @@
     </aside>
 
     <aside class="right-panel" id="rightPanel">
-        <div class="right-panel-head"><strong>Workspace</strong><button id="closeRightPanel" type="button" aria-label="Close projects panel">×</button></div>
+        <div class="right-panel-resize" id="rightPanelResize" role="separator" tabindex="0" aria-label="Resize account panel" aria-orientation="vertical"></div>
+        <div class="right-panel-head"><strong>Account &amp; Settings</strong><button id="closeRightPanel" type="button" aria-label="Close account panel">×</button></div>
         <section class="account-panel" id="accountPanel">
             <div class="account-actions" id="accountActions">
                 <button type="button" id="showLogin">Sign in</button>
@@ -61,8 +66,6 @@
             <div id="signedIn" hidden><span id="accountLabel"></span><button type="button" id="signOut">Sign out</button></div>
             <small id="accountStatus" aria-live="polite">Sign in to save projects in the cloud.</small>
         </section>
-        <button class="projects-toggle" id="projectsToggle" type="button">▣ My Projects</button>
-        <div class="projects-list" id="projectsList"></div>
         <button class="settings-toggle" id="settingsToggle" type="button">⚙ AI Settings</button>
         <div class="settings-panel" id="settingsPanel" hidden>
             <div class="settings-heading">AI Settings</div>
@@ -80,7 +83,7 @@
     <main class="main">
         <header class="topbar">
             <button class="menu-button" id="menuButton" aria-label="Open menu">☰</button>
-            <button class="right-panel-toggle" id="rightPanelToggle" type="button">▣ My Projects</button>
+            <button class="right-panel-toggle" id="rightPanelToggle" type="button">Account</button>
             <div class="mobile-brand">Tanzania <span>AI</span></div>
             <div class="model-label">
                 <span class="status-dot"></span>
