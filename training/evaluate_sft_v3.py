@@ -12,6 +12,7 @@ from typing import Any
 
 import torch
 from tokenizers import Tokenizer
+from approval import is_approved
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
@@ -28,19 +29,7 @@ def load_records(path: Path) -> list[dict[str, Any]]:
                 if not line.strip():
                     continue
                 item = json.loads(line)
-                status = str(item.get("review_status", item.get("status", ""))).casefold()
-                quality = item.get("quality_review")
-                language_review = str(quality.get("language_review", "")).casefold() if isinstance(quality, dict) else ""
-                reviewer = str(quality.get("reviewer", "")).strip() if isinstance(quality, dict) else ""
-                if (
-                    status not in {"approved", "human_approved", "native_reviewed_approved"}
-                    or language_review not in {
-                        "native_speaker_reviewed",
-                        "native_reviewed",
-                        "verified_by_native_speaker",
-                    }
-                    or not reviewer
-                ):
+                if not is_approved(item):
                     continue
                 rid = str(item.get("id") or hashlib.sha256(
                     json.dumps(item, sort_keys=True, ensure_ascii=False).encode().utf-8
