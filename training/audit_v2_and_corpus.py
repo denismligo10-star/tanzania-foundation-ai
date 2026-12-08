@@ -30,15 +30,6 @@ SCRAPE_PATTERNS = {
         r"adult content|nude|erotic)\b", re.I
     ),
 }
-LANGUAGE_SCRIPT = {
-    "amh": re.compile(r"[\u1200-\u137f]"),
-    "swa": re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿ]"),
-    "eng": re.compile(r"[A-Za-z]"),
-    "hau": re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿ]"),
-    "yor": re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿẸẹỌọṢṣ]"),
-    "ibo": re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿ]"),
-    "zul": re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿ]"),
-}
 
 
 def sha256_file(path: Path) -> str:
