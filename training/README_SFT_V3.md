@@ -6,10 +6,15 @@ model or overwrite the V2 checkpoint.
 ## Important data gate
 
 Only records whose \`review_status\` (or \`status\`) is explicitly one of
-\`approved\`, \`human_approved\`, or \`native_reviewed_approved\` are used.
-Records marked \`pending_native_review\`, \`pending\`, or with no approval status
-are excluded. The 28 multilingual batch examples previously prepared for TFAI
-remain pending native-speaker review and must not be treated as verified.
+\`approved\`, \`human_approved\`, or \`native_reviewed_approved\` **and** whose
+\`quality_review.language_review\` is \`native_speaker_reviewed\`,
+\`native_reviewed\`, or \`verified_by_native_speaker\` with a non-empty reviewer
+identity are used. Generic \`initial_manual_review\` does not pass this gate.
+Records marked pending, missing approval metadata, or missing native-speaker
+review are excluded. The 28 multilingual batch examples previously prepared
+for TFAI remain pending native-speaker review and must not be treated as verified.
+The four pilot examples currently marked \`approved\` have only
+\`initial_manual_review\` and therefore do **not** pass the stricter native-language gate yet.
 
 The trainer requires at least 32 approved records by default. The
 \`--allow-small-dataset\` switch is only for a pipeline smoke test; a model
