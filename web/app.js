@@ -242,7 +242,7 @@ document.getElementById("loadDiagnostics").addEventListener("click", async () =>
 });
 
 function speakAssistantReply(answer) {
-    const language = document.getElementById("voiceLanguage")?.value || "sw-TZ";
+    const language = getConversationLanguage() === "en" ? "en-US" : "sw-TZ";
     const status = document.getElementById("voiceStatus");
 
     // Use the device/browser speech engine. This avoids loading a second ML
@@ -962,7 +962,7 @@ renderHistory();
             return;
         }
         finalTranscript = "";
-        recognition.lang = language.value || "sw-TZ";
+        recognition.lang = getConversationLanguage() === "en" ? "en-US" : "sw-TZ";
         try { recognition.start(); }
         catch (error) { status.textContent = "Could not start microphone: " + error.message; }
     });
