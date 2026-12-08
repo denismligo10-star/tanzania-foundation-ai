@@ -13,6 +13,18 @@ const newChatButton = document.getElementById("newChat");
 const chatHistory = document.getElementById("chatHistory");
 const sidebar = document.getElementById("sidebar");
 const overlay = document.getElementById("overlay");
+const conversationLanguageSelect = document.getElementById("conversationLanguage");
+const voiceLanguageSelect = document.getElementById("voiceLanguage");
+
+function getConversationLanguage() {
+    return conversationLanguageSelect?.value === "en" ? "en" : "sw";
+}
+
+function applyConversationLanguage(language) {
+    const selected = language === "en" ? "en" : "sw";
+    if (conversationLanguageSelect) conversationLanguageSelect.value = selected;
+    if (voiceLanguageSelect) voiceLanguageSelect.value = selected === "en" ? "en-US" : "sw-TZ";
+}
 
 let chats = JSON.parse(localStorage.getItem("tanzania_ai_chats") || "[]");
 let currentChatId = null;
@@ -78,6 +90,8 @@ function addMessage(role, content) {
 
 function startNewChat() {
     currentChatId = createId();
+    const preferredLanguage = localStorage.getItem("tfai_default_conversation_language") || "sw";
+    applyConversationLanguage(preferredLanguage);
     messages.innerHTML = "";
     welcome.style.display = "block";
     messageInput.value = "";
@@ -89,6 +103,7 @@ function openChat(id) {
     if (!chat) return;
 
     currentChatId = id;
+    applyConversationLanguage(chat.language || "sw");
     messages.innerHTML = "";
     welcome.style.display = "none";
 
@@ -106,6 +121,7 @@ function saveCurrentMessage(role, content) {
         chat = {
             id: currentChatId || createId(),
             title: role === "user" ? content.slice(0, 35) : "New chat",
+            language: getConversationLanguage(),
             messages: []
         };
 
@@ -113,6 +129,7 @@ function saveCurrentMessage(role, content) {
         chats.push(chat);
     }
 
+    if (!["sw", "en"].includes(chat.language)) chat.language = getConversationLanguage();
     chat.messages.push({ role, content });
     saveChats();
     renderHistory();
@@ -301,6 +318,7 @@ async function sendMessage(text) {
             },
             body: JSON.stringify({
                 message: text,
+                language: getConversationLanguage(),
                 history: (() => {
                     const active = chats.find(chat => String(chat.id) === String(currentChatId));
                     // The current user message has already been saved locally;
@@ -553,6 +571,7 @@ function cloudConversationPayload(chat) {
     return {
         client_id: String(chat.id),
         title: (chat.title || "New chat").slice(0, 120),
+        language: chat.language === "en" ? "en" : "sw",
         messages: (chat.messages || []).slice(-500).map(message => ({
             role: ["user", "assistant", "system"].includes(message.role) ? message.role : "user",
             content: String(message.content || "").slice(0, 20000)
@@ -607,6 +626,7 @@ async function loadCloudChats() {
             chats = cloudChats.map(chat => ({
                 id: String(chat.id),
                 title: chat.title || "New chat",
+                language: chat.language === "en" ? "en" : "sw",
                 messages: Array.isArray(chat.messages) ? chat.messages : [],
                 pinned: Boolean(chat.pinned),
                 archived: Boolean(chat.archived),
@@ -836,6 +856,18 @@ rightPanelResize.addEventListener("keydown", event => {
     event.preventDefault();
     applyRightPanelWidth((rightPanel.getBoundingClientRect().width || 310) + (event.key === "ArrowLeft" ? 20 : -20), true);
 });
+conversationLanguageSelect?.addEventListener("change", () => {
+    const language = getConversationLanguage();
+    localStorage.setItem("tfai_default_conversation_language", language);
+    if (voiceLanguageSelect) voiceLanguageSelect.value = language === "en" ? "en-US" : "sw-TZ";
+    const activeChat = chats.find(chat => String(chat.id) === String(currentChatId));
+    if (activeChat) {
+        activeChat.language = language;
+        activeChat.updatedAt = Date.now();
+        persistChatState();
+    }
+});
+
 chatSearchInput.addEventListener("input", renderHistory);
 archiveFilterButton.addEventListener("click", () => {
     showArchivedChats = !showArchivedChats;
