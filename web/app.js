@@ -14,7 +14,6 @@ const chatHistory = document.getElementById("chatHistory");
 const sidebar = document.getElementById("sidebar");
 const overlay = document.getElementById("overlay");
 const conversationLanguageSelect = document.getElementById("conversationLanguage");
-const voiceLanguageSelect = document.getElementById("voiceLanguage");
 
 function getConversationLanguage() {
     return conversationLanguageSelect?.value === "en" ? "en" : "sw";
@@ -23,7 +22,6 @@ function getConversationLanguage() {
 function applyConversationLanguage(language) {
     const selected = language === "en" ? "en" : "sw";
     if (conversationLanguageSelect) conversationLanguageSelect.value = selected;
-    if (voiceLanguageSelect) voiceLanguageSelect.value = selected === "en" ? "en-US" : "sw-TZ";
 }
 
 let chats = JSON.parse(localStorage.getItem("tanzania_ai_chats") || "[]");
@@ -241,12 +239,10 @@ document.getElementById("loadDiagnostics").addEventListener("click", async () =>
     }
 });
 
-function speakAssistantReply(answer) {
+async function speakAssistantReply(answer) {
     const language = getConversationLanguage() === "en" ? "en-US" : "sw-TZ";
     const status = document.getElementById("voiceStatus");
 
-    // Use the device/browser speech engine. This avoids loading a second ML
-    // model on the small Render API instance and keeps chat replies on-device.
     if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === "undefined") {
         if (status) status.textContent = "Speech output is not supported by this browser.";
         return;
@@ -255,39 +251,63 @@ function speakAssistantReply(answer) {
     const synth = window.speechSynthesis;
     synth.cancel();
 
-    return new Promise((resolve) => {
+    // Some browsers populate their voice list asynchronously after page load.
+    let voices = synth.getVoices();
+    if (!voices.length) {
+        voices = await new Promise(resolve => {
+            let settled = false;
+            const finish = () => {
+                if (settled) return;
+                settled = true;
+                synth.removeEventListener?.("voiceschanged", onVoicesChanged);
+                clearTimeout(timeoutId);
+                resolve(synth.getVoices());
+            };
+            const onVoicesChanged = () => finish();
+            const timeoutId = setTimeout(finish, 700);
+            synth.addEventListener?.("voiceschanged", onVoicesChanged, { once: true });
+        });
+    }
+
+    return new Promise(resolve => {
         const utterance = new SpeechSynthesisUtterance(answer);
         utterance.lang = language;
         utterance.rate = 0.96;
         utterance.pitch = 1;
 
-        const voices = synth.getVoices();
-        const requestedLanguage = language.toLowerCase().replace("_", "-");
-        const languagePrefix = requestedLanguage.split("-")[0];
+        const prefix = language.split("-")[0].toLowerCase();
+        const matchingVoices = voices.filter(voice =>
+            String(voice.lang || "").toLowerCase().startsWith(prefix)
+        );
         const selectedVoice =
-            voices.find((voice) => voice.lang.toLowerCase() === requestedLanguage) ||
-            voices.find((voice) => voice.lang.toLowerCase().startsWith(languagePrefix + "-")) ||
-            voices.find((voice) => voice.lang.toLowerCase() === languagePrefix);
+            matchingVoices.find(voice => voice.lang.toLowerCase() === language.toLowerCase()) ||
+            matchingVoices[0];
 
         if (selectedVoice) {
             utterance.voice = selectedVoice;
             if (status) status.textContent = "Speaking with " + selectedVoice.name + "…";
         } else if (status) {
-            status.textContent = languagePrefix === "sw"
-                ? "No Swahili voice is installed on this device. Using its default voice; install a Swahili speech voice for better pronunciation."
-                : "Using the device voice…";
+            status.textContent = prefix === "sw"
+                ? "No Swahili voice is installed. The browser will try its configured voice; install a Swahili voice for better pronunciation."
+                : "No English voice was found. The browser will use its configured voice.";
         }
 
+        let completed = false;
+        const finish = () => {
+            if (completed) return;
+            completed = true;
+            resolve();
+        };
         utterance.onstart = () => {
-            if (status && selectedVoice) status.textContent = "Speaking…";
+            if (status) status.textContent = "Speaking…";
         };
         utterance.onend = () => {
             if (status) status.textContent = "Voice reply completed.";
-            resolve();
+            finish();
         };
-        utterance.onerror = (event) => {
+        utterance.onerror = event => {
             if (status) status.textContent = "Browser voice could not speak this reply: " + (event.error || "unknown error");
-            resolve();
+            finish();
         };
 
         synth.speak(utterance);
@@ -863,7 +883,6 @@ rightPanelResize.addEventListener("keydown", event => {
 conversationLanguageSelect?.addEventListener("change", () => {
     const language = getConversationLanguage();
     localStorage.setItem("tfai_default_conversation_language", language);
-    if (voiceLanguageSelect) voiceLanguageSelect.value = language === "en" ? "en-US" : "sw-TZ";
     const activeChat = chats.find(chat => String(chat.id) === String(currentChatId));
     if (activeChat) {
         activeChat.language = language;
