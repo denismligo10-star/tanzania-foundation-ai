@@ -83,7 +83,7 @@ def messages_to_examples(records: list[dict[str, Any]], tokenizer: Tokenizer,
                     pending_user = None
                     continue
                 # Preserve BOS, newest prompt tokens, and the complete answer.
-                answer_ids = answer_ids[: max(1, block_size - 2)]
+                answer_ids = answer_ids[: max(1, block_size - 3)]
                 prompt_budget = max(1, block_size - 1 - len(answer_ids) - 1)
                 prompt_ids = prompt_ids[-prompt_budget:]
                 input_ids = [BOS_ID] + prompt_ids + answer_ids + [EOS_ID]
