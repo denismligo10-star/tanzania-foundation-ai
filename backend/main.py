@@ -60,6 +60,7 @@ class ChatTurn(BaseModel):
 
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
+    language: Literal["sw", "en"] = "sw"
     # Recent turns from the active conversation. The trained model and its
     # generation path remain unchanged; these turns are supplied as context.
     history: list[ChatTurn] = Field(default_factory=list, max_length=40)
@@ -182,7 +183,7 @@ def chat(request: ChatRequest):
         # to earlier turns in this same chat. Keep the existing tokenizer,
         # checkpoint, model.generate implementation and sampling settings.
         recent_turns = request.history[-20:]
-        prompt = build_chat_prompt(message, recent_turns)
+        prompt = build_chat_prompt(message, recent_turns, request.language)
 
         context_limit = int(model_config.get("block_size", 512))
         encoded = encode_bounded_prompt(tokenizer, prompt, context_limit)
@@ -209,6 +210,7 @@ def chat(request: ChatRequest):
             "response": answer,
             "model": MODEL_NAME,
             "context_turns": len(recent_turns),
+            "language": request.language,
             "experimental": True
         }
     except HTTPException:
