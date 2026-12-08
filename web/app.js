@@ -308,7 +308,10 @@ async function sendMessage(text) {
     messageInput.value = "";
     messageInput.style.height = "auto";
 
-    const reply = addMessage("assistant", "Tanzania AI inafikiria...");
+    const reply = addMessage(
+        "assistant",
+        getConversationLanguage() === "en" ? "Tanzania AI is thinking..." : "Tanzania AI inafikiria..."
+    );
 
     try {
         const response = await fetch(`${API_URL}/chat`, {
@@ -347,8 +350,9 @@ async function sendMessage(text) {
         }
 
     } catch (error) {
-        const errorMessage =
-            "Imeshindikana kupata jibu kutoka kwenye AI: " + error.message;
+        const errorMessage = getConversationLanguage() === "en"
+            ? "Could not get a response from the AI: " + error.message
+            : "Imeshindikana kupata jibu kutoka kwenye AI: " + error.message;
 
         reply.textContent = errorMessage;
         saveCurrentMessage("assistant", errorMessage);
