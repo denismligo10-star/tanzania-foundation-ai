@@ -35,7 +35,7 @@ LANGUAGE_SCRIPT = {
     "swa": re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿ]"),
     "eng": re.compile(r"[A-Za-z]"),
     "hau": re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿ]"),
-    "yor": re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿ\u1ẹ\u1eb9\u1eb8\u1ebA\u1ebB]"),
+    "yor": re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿẸẹỌọṢṣ]"),
     "ibo": re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿ]"),
     "zul": re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿ]"),
 }
