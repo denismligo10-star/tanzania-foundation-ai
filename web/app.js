@@ -135,7 +135,7 @@ document.getElementById("closeSidebar")
     .addEventListener("click", closeSidebar);
 
 overlay.addEventListener("click", closeSidebar);
-newChatButton.addEventListener("click", startNewChat);
+newChatButton.addEventListener("click", () => startNewChat());
 
 // ---------------------------------------------------------
 // AI SETTINGS (admin token required for changes)
