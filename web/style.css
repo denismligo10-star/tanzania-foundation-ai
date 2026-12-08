@@ -771,3 +771,37 @@ button {
 .right-panel-resize:focus-visible { outline:2px solid var(--orange); outline-offset:-2px; }
 body.resizing-right-panel, body.resizing-right-panel * { cursor:col-resize !important; user-select:none !important; }
 @media (max-width:800px) { .right-panel-resize { display:none; } .right-panel.visible { width:min(330px,90vw) !important; flex-basis:auto !important; } }
+
+
+/* Per-conversation response language */
+.conversation-language-control {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--muted);
+    font-size: 12px;
+    white-space: nowrap;
+}
+.conversation-language-control select {
+    max-width: 150px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 8px 10px;
+    color: var(--text);
+    background: var(--surface);
+    font: inherit;
+}
+.conversation-language-control select:focus {
+    outline: 2px solid var(--orange);
+    outline-offset: 2px;
+}
+@media (max-width: 800px) {
+    .conversation-language-control {
+        gap: 5px;
+        font-size: 11px;
+    }
+    .conversation-language-control select {
+        max-width: 112px;
+        padding: 7px 6px;
+    }
+}
