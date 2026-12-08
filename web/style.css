@@ -775,33 +775,63 @@ body.resizing-right-panel, body.resizing-right-panel * { cursor:col-resize !impo
 
 /* Per-conversation response language */
 .conversation-language-control {
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 9px;
+    min-width: 0;
+    padding: 5px 7px 5px 11px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
     color: var(--muted);
     font-size: 12px;
+    font-weight: 600;
     white-space: nowrap;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, .04);
+}
+.conversation-language-control span {
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 .conversation-language-control select {
+    min-width: 112px;
     max-width: 150px;
+    min-height: 36px;
     border: 1px solid var(--border);
     border-radius: 9px;
-    padding: 8px 10px;
+    padding: 7px 30px 7px 10px;
     color: var(--text);
-    background: var(--surface);
+    background: var(--bg);
     font: inherit;
+    font-weight: 700;
+    cursor: pointer;
 }
-.conversation-language-control select:focus {
+.conversation-language-control select:hover {
+    border-color: var(--orange);
+}
+.conversation-language-control select:focus-visible {
     outline: 2px solid var(--orange);
     outline-offset: 2px;
+}
+.voice-button:focus-visible {
+    outline: 2px solid var(--orange);
+    outline-offset: 3px;
 }
 @media (max-width: 800px) {
     .conversation-language-control {
         gap: 5px;
+        padding: 4px 5px 4px 8px;
         font-size: 11px;
     }
     .conversation-language-control select {
+        min-width: 94px;
         max-width: 112px;
-        padding: 7px 6px;
+        min-height: 34px;
+        padding: 6px 22px 6px 7px;
     }
+}
+@media (max-width: 480px) {
+    .topbar { gap: 7px; }
+    .conversation-language-control { max-width: 48vw; }
+    .conversation-language-control span { max-width: 70px; }
 }
