@@ -18,6 +18,7 @@ import torch
 import torch.nn.functional as F
 from torch.utils.data import DataLoader, Dataset
 from tokenizers import Tokenizer
+from approval import is_approved, unique_approved
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
@@ -45,46 +46,6 @@ def load_jsonl(path: Path) -> list[dict[str, Any]]:
                     raise ValueError(f"Expected JSON object at {file_path}:{line_no}")
                 records.append(item)
     return records
-
-
-def is_approved(record: dict[str, Any]) -> bool:
-    """Require both record approval and explicit native-speaker language review.
-
-    A generic/initial manual review is not enough to certify a multilingual
-    training target. This deliberately excludes the current pilot records
-    until their review metadata is upgraded by a qualified reviewer.
-    """
-    status = str(record.get("review_status", record.get("status", ""))).casefold()
-    if status not in {"approved", "human_approved", "native_reviewed_approved"}:
-        return False
-    quality = record.get("quality_review")
-    if not isinstance(quality, dict):
-        return False
-    language_review = str(quality.get("language_review", "")).casefold()
-    reviewer = str(quality.get("reviewer", "")).strip()
-    return (
-        language_review in {
-            "native_speaker_reviewed",
-            "native_reviewed",
-            "verified_by_native_speaker",
-        }
-        and bool(reviewer)
-    )
-
-
-def unique_approved(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    seen: set[str] = set()
-    approved = []
-    for i, record in enumerate(records):
-        if not is_approved(record):
-            continue
-        rid = str(record.get("id") or hashlib.sha256(
-            json.dumps(record, sort_keys=True, ensure_ascii=False).encode("utf-8")
-        ).hexdigest())
-        if rid not in seen:
-            seen.add(rid)
-            approved.append(record)
-    return approved
 
 
 def messages_to_examples(records: list[dict[str, Any]], tokenizer: Tokenizer,
