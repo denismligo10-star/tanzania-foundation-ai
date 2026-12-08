@@ -5,14 +5,14 @@ Requires DATABASE_URL and JWT_SECRET_KEY in the backend environment.
 import os
 from datetime import datetime, timedelta, timezone
 import json
-from typing import Generator
+from typing import Generator, Literal
 
 import jwt
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from pwdlib import PasswordHash
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, UniqueConstraint, create_engine, select
+from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, UniqueConstraint, create_engine, inspect, select, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
 
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
@@ -211,6 +211,15 @@ def delete_project(project_id: int, user: User = Depends(current_user), db: Sess
 def initialize_database() -> None:
     if engine is not None:
         Base.metadata.create_all(bind=engine)
+        # Additive, backward-compatible migration for databases created before
+        # conversation language existed. Existing chats default to Kiswahili.
+        columns = {column["name"] for column in inspect(engine).get_columns("tfai_conversations")}
+        if "language" not in columns:
+            with engine.begin() as connection:
+                connection.execute(text(
+                    "ALTER TABLE tfai_conversations "
+                    "ADD COLUMN language VARCHAR(2) NOT NULL DEFAULT 'sw'"
+                ))
 
 
 # ---------------------------------------------------------
@@ -226,6 +235,7 @@ class Conversation(Base):
     messages_json: Mapped[str] = mapped_column(Text, default="[]")
     pinned: Mapped[bool] = mapped_column(Boolean, default=False)
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
+    language: Mapped[str] = mapped_column(String(2), default="sw", nullable=False)
     project_id: Mapped[int | None] = mapped_column(ForeignKey("tfai_projects.id", ondelete="SET NULL"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
@@ -240,6 +250,7 @@ class ConversationUpsert(BaseModel):
     client_id: str = Field(min_length=1, max_length=64)
     title: str = Field(default="New chat", min_length=1, max_length=120)
     messages: list[ConversationMessage] = Field(default_factory=list, max_length=500)
+    language: Literal["sw", "en"] = "sw"
     pinned: bool = False
     archived: bool = False
     project_id: int | None = None
@@ -247,6 +258,7 @@ class ConversationUpsert(BaseModel):
 
 class ConversationPatch(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=120)
+    language: Literal["sw", "en"] | None = None
     pinned: bool | None = None
     archived: bool | None = None
     project_id: int | None = None
@@ -262,6 +274,7 @@ def conversation_output(item: Conversation) -> dict:
         "id": item.client_id,
         "client_id": item.client_id,
         "title": item.title,
+        "language": item.language if item.language in ("sw", "en") else "sw",
         "messages": messages,
         "pinned": item.pinned,
         "archived": item.archived,
@@ -298,6 +311,7 @@ def upsert_conversation(data: ConversationUpsert, user: User = Depends(current_u
         item = Conversation(owner_id=user.id, client_id=data.client_id)
         db.add(item)
     item.title = data.title.strip() or "New chat"
+    item.language = data.language
     item.messages_json = json.dumps(messages, ensure_ascii=False)
     item.pinned = data.pinned
     item.archived = data.archived
