@@ -65,7 +65,7 @@ def build_chat_prompt(
             "Usibadilishe lugha kwa sababu tu mtumiaji ametumia maneno ya lugha nyingine. "
             "Hifadhi majina maalumu, nukuu, na msimbo kama inavyohitajika."
         )
-    turns: list[str] = [f"System: Language instruction: {instruction}"]
+    turns: list[str] = []
     for turn in list(history)[-20:]:
         role = getattr(turn, "role", None)
         content = str(getattr(turn, "content", "")).strip()
@@ -83,6 +83,9 @@ def build_chat_prompt(
             "immediately preceding conversation. Continue that topic and "
             "use the earlier details; do not treat the request as standalone."
         )
+    # Keep the language policy near the end so bounded-context truncation
+    # is less likely to remove it from long conversations.
+    turns.append(f"System: Language instruction: {instruction}")
     turns.append(f"User: {current}")
     turns.append("Assistant:")
     return "\n".join(turns)
