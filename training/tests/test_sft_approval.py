@@ -1,6 +1,6 @@
 import unittest
 
-from training.sft_v3 import is_approved, unique_approved
+from training.approval import is_approved, unique_approved
 
 
 class NativeReviewGateTests(unittest.TestCase):
