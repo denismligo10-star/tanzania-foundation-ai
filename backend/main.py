@@ -7,6 +7,7 @@ import torch
 from tokenizers import Tokenizer
 from fastapi import FastAPI, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from model.transformer import TanzaniaFoundationAI
@@ -218,3 +219,7 @@ def chat(request: ChatRequest):
     except Exception as error:
         print("CHAT ERROR:", str(error))
         raise HTTPException(status_code=500, detail="Model generation failed")
+
+
+# Serve the staging web client from the same service to avoid static-site publish-path 404s.
+app.mount("/app", StaticFiles(directory=str(BASE_DIR.parent / "web"), html=True), name="web")
