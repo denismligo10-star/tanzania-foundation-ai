@@ -28,6 +28,16 @@ class FrontendContractTests(unittest.TestCase):
         for token in ['fetch(`${API_URL}/chat`', 'message: text,', 'history:', 'data.reply || data.response']:
             self.assertIn(token, APP)
 
+    def test_conversation_language_is_selected_sent_and_persisted(self):
+        for token in [
+            'id="conversationLanguage"',
+            'language: getConversationLanguage()',
+            'language: chat.language === "en" ? "en" : "sw"',
+            'activeChat.language = language',
+            'tfai_default_conversation_language'
+        ]:
+            self.assertIn(token, HTML + APP)
+
     def test_voice_input_and_output_are_wired(self):
         self.assertIn('window.SpeechRecognition || window.webkitSpeechRecognition', APP)
         self.assertIn('voiceReplyRequested = true;', APP)
