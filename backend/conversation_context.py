@@ -56,7 +56,7 @@ def build_chat_prompt(message: str, history: Iterable[Any] = ()) -> str:
         turns.append(f"{speaker}: {content}")
 
     if not turns:
-        return current
+        return f"User: {current}\nAssistant:"
 
     if is_contextual_follow_up(current):
         turns.append(

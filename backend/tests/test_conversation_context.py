@@ -14,8 +14,8 @@ class FakeTokenizer:
 
 
 class ConversationContextTests(unittest.TestCase):
-    def test_first_message_has_no_synthetic_dialogue(self):
-        self.assertEqual(build_chat_prompt("Habari", []), "Habari")
+    def test_first_message_has_explicit_assistant_boundary(self):
+        self.assertEqual(build_chat_prompt("Habari", []), "User: Habari\nAssistant:")
 
     def test_second_question_contains_first_exchange(self):
         history = [
