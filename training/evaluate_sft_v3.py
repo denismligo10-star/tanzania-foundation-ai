@@ -12,7 +12,10 @@ from typing import Any
 
 import torch
 from tokenizers import Tokenizer
-from approval import is_approved
+try:
+    from .approval import is_approved
+except ImportError:  # direct execution: python training/evaluate_sft_v3.py
+    from approval import is_approved
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
