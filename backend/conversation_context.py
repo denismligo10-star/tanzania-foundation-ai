@@ -83,10 +83,10 @@ def build_chat_prompt(
             "immediately preceding conversation. Continue that topic and "
             "use the earlier details; do not treat the request as standalone."
         )
-    # Keep the language policy near the end so bounded-context truncation
-    # is less likely to remove it from long conversations.
-    turns.append(f"System: Language instruction: {instruction}")
     turns.append(f"User: {current}")
+    # Put the policy immediately before generation so it remains prominent
+    # even when the prompt is truncated to the model's context window.
+    turns.append(f"System: Language instruction: {instruction}")
     turns.append("Assistant:")
     return "\n".join(turns)
 
