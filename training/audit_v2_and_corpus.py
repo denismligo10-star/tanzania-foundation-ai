@@ -70,7 +70,6 @@ def audit_jsonl(path: Path) -> dict[str, Any]:
     status_counts: collections.Counter[str] = collections.Counter()
     task_counts: collections.Counter[str] = collections.Counter()
     flags: collections.Counter[str] = collections.Counter()
-    script_mismatch = 0
     text_chars = 0
     samples: list[str] = []
 
@@ -300,6 +299,13 @@ def main() -> None:
                     })
                 except Exception as exc:
                     report["metadata_files"].append({"path": str(path), "error": str(exc)})
+
+        instruction_root = root / "instruction"
+        if instruction_root.is_dir():
+            for path in sorted(instruction_root.rglob("*.jsonl")):
+                result = audit_jsonl(path)
+                result["dataset_type"] = "instruction"
+                report.setdefault("instruction_files", []).append(result)
 
         for relative in (
             "processed/train.bin", "processed/val.bin",
