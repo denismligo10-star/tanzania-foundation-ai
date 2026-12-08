@@ -333,6 +333,7 @@ def main() -> None:
                     report["metadata_files"].append({"path": str(path), "error": str(exc)})
 
         corpus_paths: list[Path] = []
+        corpus_paths_by_name: dict[str, list[Path]] = collections.defaultdict(list)
         for folder_name in ("cleaned_final", "cleaned_v3", "cleaned_v2"):
             folder = root / folder_name
             if not folder.is_dir():
@@ -342,9 +343,15 @@ def main() -> None:
                     path = folder / language / f"{split}.jsonl"
                     if path.is_file():
                         corpus_paths.append(path)
+                        corpus_paths_by_name[folder_name].append(path)
                         result = audit_jsonl(path)
                         result.update({"corpus": folder_name, "language": language, "split": split})
                         report["corpora"].append(result)
+
+        report["global_duplicate_scans"] = [
+            {"corpus": name, **global_duplicate_scan(paths)}
+            for name, paths in corpus_paths_by_name.items()
+        ]
 
         for relative in (
             "processed/dataset_info.json", "processed_v2/dataset_info.json",
