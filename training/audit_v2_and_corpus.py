@@ -11,6 +11,7 @@ import collections
 import hashlib
 import json
 import re
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -85,7 +86,8 @@ def audit_jsonl(path: Path) -> dict[str, Any]:
                 empty += 1
                 continue
             text_chars += len(text)
-            digest = hashlib.sha256(text.casefold().encode("utf-8")).hexdigest()
+            normalized = re.sub(r"\\s+", " ", unicodedata.normalize("NFC", text).casefold()).strip()
+            digest = hashlib.sha256(normalized.encode("utf-8")).hexdigest()
             if digest in exact_hashes:
                 duplicate_records += 1
             else:
@@ -128,6 +130,72 @@ def discover_roots(project_root: Path, data_root: Path | None) -> list[Path]:
                 found.append(item)
                 seen.add(key)
     return found
+
+
+
+def global_duplicate_scan(paths: list[Path]) -> dict[str, Any]:
+    """Find exact normalized duplicates across languages and train/val/test splits."""
+    groups: dict[str, list[dict[str, str]]] = collections.defaultdict(list)
+    for path in paths:
+        try:
+            parts = path.parts
+            # Expected layout: corpus/language/split.jsonl
+            language = parts[-2] if len(parts) >= 2 else "unknown"
+            split = path.stem
+            corpus = parts[-3] if len(parts) >= 3 else "unknown"
+            with path.open("r", encoding="utf-8", errors="replace") as stream:
+                for line in stream:
+                    if not line.strip():
+                        continue
+                    try:
+                        record = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if not isinstance(record, dict):
+                        continue
+                    text = first_text(record)
+                    if not text:
+                        continue
+                    normalized = re.sub(
+                        r"\s+", " ",
+                        unicodedata.normalize("NFC", text).casefold()
+                    ).strip()
+                    digest = hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+                    groups[f"{corpus}:{digest}"].append({
+                        "language": language,
+                        "split": split,
+                        "path": str(path),
+                    })
+        except OSError:
+            continue
+
+    duplicate_groups = []
+    cross_language_groups = 0
+    split_leakage_groups = 0
+    for key, entries in groups.items():
+        if len(entries) < 2:
+            continue
+        languages = {entry["language"] for entry in entries}
+        splits = {entry["split"] for entry in entries}
+        cross_language = len(languages) > 1
+        split_leakage = len(splits) > 1
+        cross_language_groups += int(cross_language)
+        split_leakage_groups += int(split_leakage)
+        if len(duplicate_groups) < 25:
+            duplicate_groups.append({
+                "corpus": key.split(":", 1)[0],
+                "occurrences": len(entries),
+                "cross_language": cross_language,
+                "cross_split": split_leakage,
+                "locations": entries[:10],
+            })
+    return {
+        "duplicate_groups": sum(1 for entries in groups.values() if len(entries) > 1),
+        "cross_language_duplicate_groups": cross_language_groups,
+        "cross_split_leakage_groups": split_leakage_groups,
+        "sample_groups_max_25": duplicate_groups,
+        "normalization": "Unicode NFC, casefold, collapse whitespace",
+    }
 
 
 def checkpoint_metadata(path: Path) -> dict[str, Any]:
@@ -264,6 +332,7 @@ def main() -> None:
                 except Exception as exc:
                     report["metadata_files"].append({"path": str(path), "error": str(exc)})
 
+        corpus_paths: list[Path] = []
         for folder_name in ("cleaned_final", "cleaned_v3", "cleaned_v2"):
             folder = root / folder_name
             if not folder.is_dir():
@@ -272,6 +341,7 @@ def main() -> None:
                 for split in ("train", "val", "validation", "test"):
                     path = folder / language / f"{split}.jsonl"
                     if path.is_file():
+                        corpus_paths.append(path)
                         result = audit_jsonl(path)
                         result.update({"corpus": folder_name, "language": language, "split": split})
                         report["corpora"].append(result)
