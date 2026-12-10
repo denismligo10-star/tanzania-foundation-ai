@@ -44,6 +44,7 @@ app.add_middleware(
         "https://tanzania-foundation-ai-language-preview.onrender.com",
         "https://tanzania-foundation-ai-staging-ui.onrender.com",
         "https://tanzania-foundation-ai-staging-ui2.onrender.com",
+        "https://tanzania-foundation-ai-api.onrender.com",
         "http://localhost:5500",
         "http://127.0.0.1:5500"
     ],
