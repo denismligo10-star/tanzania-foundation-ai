@@ -58,7 +58,7 @@ def validate_item(item: Any, line_no: int) -> tuple[list[str], dict[str, Any] | 
         languages = []
 
     decision = template.get("decision")
-    if decision not in DECISIONS:
+    if not isinstance(decision, str) or decision not in DECISIONS:
         return [f"line_{line_no}:review_pending_or_invalid_decision"], None
 
     reviewer = template.get("reviewer")
@@ -140,8 +140,8 @@ def main() -> int:
     if not queue_file.is_file():
         print(f"BLOCKED: queue file not found: {queue_file}")
         return 1
-    if args.write and output.exists() and any(output.iterdir()):
-        print(f"ERROR: refusing to overwrite non-empty output: {output}", file=sys.stderr)
+    if args.write and output.exists():
+        print(f"ERROR: refusing to overwrite existing output: {output}", file=sys.stderr)
         return 2
 
     counts: Counter = Counter()
