@@ -19,6 +19,7 @@ DEFAULT_SOURCES = (
     "data/instruction/approved",
     "data/instruction/approved_v3",
     "data/instruction_v1/approved",
+    "data/instruction_native_review_verified_v1/approved",
 )
 
 
@@ -115,10 +116,26 @@ def validate_record(record: dict[str, Any]) -> list[str]:
         reviewed_languages = native.get("languages")
         if not isinstance(reviewed_languages, list) or not reviewed_languages:
             errors.append("native_review_languages_missing")
-        elif not set(languages).issubset(set(reviewed_languages)):
+        elif (
+            any(not isinstance(x, str) or x not in LANGUAGES for x in reviewed_languages)
+            or not set(languages).issubset(set(reviewed_languages))
+        ):
             errors.append("native_review_does_not_cover_record_languages")
-        if not isinstance(native.get("reviewed_at"), str) or not native.get("reviewed_at", "").strip():
-            errors.append("native_review_timestamp_missing")
+        reviewed_at = native.get("reviewed_at")
+        try:
+            parsed_review_time = datetime.fromisoformat(
+                reviewed_at.strip().replace("Z", "+00:00")
+            ) if isinstance(reviewed_at, str) else None
+            if parsed_review_time is None or parsed_review_time.tzinfo is None:
+                errors.append("native_review_timestamp_invalid")
+        except ValueError:
+            errors.append("native_review_timestamp_invalid")
+
+    # Only records emitted by the isolated review importer may enter SFT.
+    if not isinstance(record.get("_native_review_queue_id"), str) or not record.get("_native_review_queue_id", "").strip():
+        errors.append("missing_verified_review_import_provenance")
+    if not isinstance(record.get("_native_review_source"), dict):
+        errors.append("missing_verified_review_source_provenance")
 
     return sorted(set(errors))
 
