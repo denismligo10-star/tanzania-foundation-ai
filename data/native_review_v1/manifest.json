@@ -1,0 +1,55 @@
+{
+  "schema_version": "1.0",
+  "package_id": "TFAI-NATIVE-REVIEW-V1",
+  "created_for": "four pilot records that passed AI review",
+  "source_queue": {
+    "path": "queue.jsonl",
+    "sha256": null,
+    "verified": false,
+    "notes": "Copy the original queue from the Colab artifact. Do not reconstruct or edit it."
+  },
+  "records": [
+    {
+      "id": "TFAI-SWA-MIX-001",
+      "task_type": "code_switching",
+      "status": "pending_native_review"
+    },
+    {
+      "id": "TFAI-SWA-CONV-001",
+      "task_type": "conversation",
+      "status": "pending_native_review"
+    },
+    {
+      "id": "TFAI-SWA-QA-001",
+      "task_type": "question_answering",
+      "status": "pending_native_review"
+    },
+    {
+      "id": "TFAI-ENG-TRANS-001",
+      "task_type": "translation",
+      "status": "pending_native_review"
+    }
+  ],
+  "ai_review": {
+    "passed": 4,
+    "failed": 0,
+    "source_report": "separate TFAI AI Language Review Report",
+    "is_human_attestation": false
+  },
+  "native_review": {
+    "required": 4,
+    "completed": 0
+  },
+  "gates": {
+    "importer": "BLOCKED",
+    "sft": "BLOCKED",
+    "training": "NOT_STARTED"
+  },
+  "protected_assets": [
+    "approved dataset",
+    "model checkpoints",
+    "main branch",
+    "staging",
+    "Render services"
+  ]
+}
