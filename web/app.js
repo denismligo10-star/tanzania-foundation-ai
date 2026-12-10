@@ -13,6 +13,15 @@ const newChatButton = document.getElementById("newChat");
 const chatHistory = document.getElementById("chatHistory");
 const sidebar = document.getElementById("sidebar");
 const overlay = document.getElementById("overlay");
+const conversationLanguageSelect = document.getElementById("conversationLanguage");
+
+function getConversationLanguage() {
+    return conversationLanguageSelect?.value === "en" ? "en" : "sw";
+}
+
+function applyConversationLanguage(language) {
+    if (conversationLanguageSelect) conversationLanguageSelect.value = language === "en" ? "en" : "sw";
+}
 
 let chats = JSON.parse(localStorage.getItem("tanzania_ai_chats") || "[]");
 let currentChatId = null;
@@ -78,6 +87,8 @@ function addMessage(role, content) {
 
 function startNewChat() {
     currentChatId = createId();
+    const preferredLanguage = localStorage.getItem("tfai_default_conversation_language") || "sw";
+    applyConversationLanguage(preferredLanguage);
     messages.innerHTML = "";
     welcome.style.display = "block";
     messageInput.value = "";
@@ -89,6 +100,7 @@ function openChat(id) {
     if (!chat) return;
 
     currentChatId = id;
+    applyConversationLanguage(chat.language || "sw");
     messages.innerHTML = "";
     welcome.style.display = "none";
 
@@ -106,6 +118,7 @@ function saveCurrentMessage(role, content) {
         chat = {
             id: currentChatId || createId(),
             title: role === "user" ? content.slice(0, 35) : "New chat",
+            language: getConversationLanguage(),
             messages: []
         };
 
@@ -113,6 +126,7 @@ function saveCurrentMessage(role, content) {
         chats.push(chat);
     }
 
+    if (![ "sw", "en" ].includes(chat.language)) chat.language = getConversationLanguage();
     chat.messages.push({ role, content });
     saveChats();
     renderHistory();
@@ -225,7 +239,7 @@ document.getElementById("loadDiagnostics").addEventListener("click", async () =>
 });
 
 function speakAssistantReply(answer) {
-    const language = document.getElementById("voiceLanguage")?.value || "sw-TZ";
+    const language = getConversationLanguage() === "en" ? "en-US" : "sw-TZ";
     const status = document.getElementById("voiceStatus");
 
     // Use the device/browser speech engine. This avoids loading a second ML
@@ -291,7 +305,7 @@ async function sendMessage(text) {
     messageInput.value = "";
     messageInput.style.height = "auto";
 
-    const reply = addMessage("assistant", "Tanzania AI inafikiria...");
+    const reply = addMessage("assistant", getConversationLanguage() === "en" ? "Tanzania AI is thinking..." : "Tanzania AI inafikiria...");
 
     try {
         const response = await fetch(`${API_URL}/chat`, {
@@ -301,6 +315,7 @@ async function sendMessage(text) {
             },
             body: JSON.stringify({
                 message: text,
+                language: getConversationLanguage(),
                 history: (() => {
                     const active = chats.find(chat => String(chat.id) === String(currentChatId));
                     // The current user message has already been saved locally;
@@ -836,6 +851,17 @@ rightPanelResize.addEventListener("keydown", event => {
     event.preventDefault();
     applyRightPanelWidth((rightPanel.getBoundingClientRect().width || 310) + (event.key === "ArrowLeft" ? 20 : -20), true);
 });
+conversationLanguageSelect?.addEventListener("change", () => {
+    const language = getConversationLanguage();
+    localStorage.setItem("tfai_default_conversation_language", language);
+    const activeChat = chats.find(chat => String(chat.id) === String(currentChatId));
+    if (activeChat) {
+        activeChat.language = language;
+        activeChat.updatedAt = Date.now();
+        persistChatState();
+    }
+});
+
 chatSearchInput.addEventListener("input", renderHistory);
 archiveFilterButton.addEventListener("click", () => {
     showArchivedChats = !showArchivedChats;
