@@ -41,6 +41,9 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "https://denismligo10-star.github.io",
+        "https://tanzania-foundation-ai-language-preview.onrender.com",
+        "https://tanzania-foundation-ai-staging-ui.onrender.com",
+        "https://tanzania-foundation-ai-staging-ui2.onrender.com",
         "http://localhost:5500",
         "http://127.0.0.1:5500"
     ],
