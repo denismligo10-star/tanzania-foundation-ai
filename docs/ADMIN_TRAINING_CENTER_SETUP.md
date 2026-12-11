@@ -3,7 +3,7 @@
 This feature is intentionally not enabled until the operator configures secrets and a persistent database on the non-production Render service.
 
 ## Required Render environment variables
-- `DATABASE_URL`: PostgreSQL connection string for the TFAI database.
+- `DATABASE_URL`: PostgreSQL connection string for the TFAI staging database.
 - `JWT_SECRET_KEY`: cryptographically random secret (at least 32 random bytes). Keep it private.
 - `TFAI_ADMIN_EMAIL`: initial administrator email.
 - `TFAI_ADMIN_PASSWORD`: strong initial administrator password. The app hashes it with Argon2 on first startup; it is never stored in plaintext in the database.
@@ -12,10 +12,10 @@ This feature is intentionally not enabled until the operator configures secrets 
 Do not put any of these values in GitHub, source code, frontend JavaScript, notebooks, screenshots, or chat messages.
 
 ## First admin account
-Set TFAI_ADMIN_EMAIL and TFAI_ADMIN_PASSWORD in the Render service environment, then deploy this feature branch to a preview/staging service with DATABASE_URL and JWT_SECRET_KEY configured. On startup, the API creates the admin tables and provisions the first admin if that email does not exist. Subsequent starts do not reset the password. Rotate credentials by implementing an authenticated password-management workflow; do not change the password by editing source code.
+Set TFAI_ADMIN_EMAIL and TFAI_ADMIN_PASSWORD in the non-production Render service environment, then deploy this feature branch to the staging API with DATABASE_URL and JWT_SECRET_KEY configured. On startup, the API creates the admin tables and provisions the first admin if that email does not exist. Subsequent starts do not reset the password. Rotate credentials by implementing an authenticated password-management workflow; do not change the password by editing source code.
 
 ## Frontend
-The static page is `web/admin-training/index.html`. It calls the API at `https://tanzania-foundation-ai.onrender.com` by default. For a staging API, set `window.TFAI_API_URL` before loading `app.js` (or change the configured deployment environment); never put worker or JWT secrets in frontend config.
+The admin page is served by the staging API at `https://tanzania-foundation-ai-staging-api.onrender.com/app/admin-training/`. Its JavaScript uses the page's own origin as the API base by default, so it does not call the separate `tanzania-foundation-ai-language-preview` static site. If the page is intentionally hosted on another origin, set `window.TFAI_API_URL` before loading `app.js`. Never put worker or JWT secrets in frontend config.
 
 ## What works in this branch
 - Admin-only login using a server-side account, Argon2 password hash, role-bearing JWT and 8-hour expiry.
