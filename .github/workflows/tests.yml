@@ -18,7 +18,11 @@ jobs:
         with:
           node-version: "20"
       - name: Check frontend JavaScript syntax
-        run: node --check web/app.js
+        run: |
+          node --check web/app.js
+          node --check web/admin-training/app.js
+      - name: Compile backend Python sources
+        run: python -m compileall -q backend
       - name: Run Python regression tests
         working-directory: backend
         run: python -m unittest discover -s tests -v
