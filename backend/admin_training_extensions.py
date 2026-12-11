@@ -235,8 +235,17 @@ def register_candidate(data: CandidateCreate, db: Session = Depends(db_session))
         raise HTTPException(status_code=404, detail="Candidate artifact is not present in private storage.")
     if int(stored.get("ContentLength", 0)) <= 0:
         raise HTTPException(status_code=422, detail="Candidate artifact is empty.")
-    if stored.get("Metadata", {}).get("sha256") != data.sha256:
-        raise HTTPException(status_code=422, detail="Stored artifact SHA-256 metadata does not match manifest.")
+    # Verify the actual private object bytes; S3 user metadata alone is not a checksum.
+    digest = hashlib.sha256()
+    try:
+        body = client.get_object(Bucket=bucket, Key=data.object_key)["Body"]
+        for chunk in iter(lambda: body.read(1024 * 1024), b""):
+            digest.update(chunk)
+        body.close()
+    except Exception:
+        raise HTTPException(status_code=502, detail="Could not verify candidate artifact bytes.")
+    if digest.hexdigest() != data.sha256:
+        raise HTTPException(status_code=422, detail="Candidate artifact SHA-256 verification failed.")
     passed, failures = _evaluation_passes(data.manifest)
     row = ModelCandidate(version=data.version, object_key=data.object_key, sha256=data.sha256,
                          manifest_json=json.dumps(data.manifest, ensure_ascii=False),
@@ -254,26 +263,78 @@ def list_candidates(admin: AdminUser = Depends(admin_from_token), db: Session = 
              "manifest": json.loads(r.manifest_json), "created_at": r.created_at.isoformat()} for r in rows]
 
 
+_STAGING_BASE_MODEL = None
+_STAGING_ACTIVE_CANDIDATE_ID = None
+
+
+def _runtime_module():
+    # main owns the active model and generation lock; this import occurs only on
+    # an authenticated staging action, avoiding a startup circular import.
+    import main
+    return main
+
+
 @router.post("/candidates/{candidate_id}/stage")
 def stage_candidate(candidate_id: int, admin: AdminUser = Depends(admin_from_token), db: Session = Depends(db_session)):
-    # Staging loader is intentionally opt-in and cannot target Production.
+    global _STAGING_BASE_MODEL, _STAGING_ACTIVE_CANDIDATE_ID
     if os.getenv("TFAI_ENABLE_STAGING_CANDIDATE_LOADER", "").lower() != "true":
-        raise HTTPException(status_code=503, detail="Staging candidate loader is disabled; configure it on the staging service only.")
+        raise HTTPException(status_code=503, detail="Staging candidate loader is disabled; enable it on the staging service only.")
     row = db.get(ModelCandidate, candidate_id)
     if row is None or row.status != "passed":
-        raise HTTPException(status_code=409, detail="Only evaluation-passing candidates can be staged.")
-    row.status = "staging_requested"
-    db.commit()
+        raise HTTPException(status_code=409, detail="Only evaluation-passing candidates can be activated.")
+    if _STAGING_ACTIVE_CANDIDATE_ID is not None:
+        raise HTTPException(status_code=409, detail="Rollback the currently active candidate before staging another.")
+    runtime = _runtime_module()
+    if runtime.model is None or not runtime.model_config:
+        raise HTTPException(status_code=503, detail="Staging base model is not ready.")
+    client, bucket = _s3()
+    import tempfile
+    from pathlib import Path
+    try:
+        with tempfile.TemporaryDirectory(prefix="tfai-candidate-") as temp:
+            artifact = Path(temp) / "candidate.pt"
+            client.download_file(bucket, row.object_key, str(artifact))
+            digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
+            if not hmac.compare_digest(digest, row.sha256):
+                raise HTTPException(status_code=422, detail="Candidate SHA-256 verification failed at activation.")
+            candidate = runtime.TanzaniaFoundationAI(runtime.model_config)
+            state = __import__("torch").load(artifact, map_location=runtime.DEVICE, weights_only=True)
+            candidate.load_state_dict(state, strict=True)
+            del state
+            candidate.to(runtime.DEVICE)
+            candidate.eval()
+    except HTTPException:
+        raise
+    except Exception as error:
+        raise HTTPException(status_code=422, detail=f"Candidate could not be loaded strictly: {type(error).__name__}.")
+    with runtime.generation_lock:
+        if _STAGING_ACTIVE_CANDIDATE_ID is not None:
+            raise HTTPException(status_code=409, detail="Another candidate was activated concurrently.")
+        _STAGING_BASE_MODEL = runtime.model
+        runtime.model = candidate
+        _STAGING_ACTIVE_CANDIDATE_ID = row.id
+        row.status = "active_staging"
+        db.commit()
     return {"id": row.id, "version": row.version, "status": row.status,
-            "message": "Staging request recorded. Runtime loader must verify checksum and architecture before activation."}
+            "message": "Candidate is active in this Staging process. Restarting the service restores the base checkpoint."}
 
 
 @router.post("/candidates/{candidate_id}/rollback")
 def rollback_candidate(candidate_id: int, admin: AdminUser = Depends(admin_from_token), db: Session = Depends(db_session)):
+    global _STAGING_BASE_MODEL, _STAGING_ACTIVE_CANDIDATE_ID
+    if os.getenv("TFAI_ENABLE_STAGING_CANDIDATE_LOADER", "").lower() != "true":
+        raise HTTPException(status_code=503, detail="Staging candidate loader is disabled.")
     row = db.get(ModelCandidate, candidate_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Candidate not found.")
-    row.status = "rollback_requested"
-    db.commit()
+    if _STAGING_ACTIVE_CANDIDATE_ID != row.id or _STAGING_BASE_MODEL is None:
+        raise HTTPException(status_code=409, detail="This candidate is not the active in-memory Staging model.")
+    runtime = _runtime_module()
+    with runtime.generation_lock:
+        runtime.model = _STAGING_BASE_MODEL
+        _STAGING_BASE_MODEL = None
+        _STAGING_ACTIVE_CANDIDATE_ID = None
+        row.status = "rolled_back"
+        db.commit()
     return {"id": row.id, "version": row.version, "status": row.status,
-            "message": "Rollback request recorded; no active model weights were modified."}
+            "message": "Staging runtime restored its original base model."}
