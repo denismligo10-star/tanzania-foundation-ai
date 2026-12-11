@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <title>TFAI Admin Training Center</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="shell">
+    <section class="login-card" id="loginView">
+      <div class="brand-mark">T</div>
+      <p class="eyebrow">TANZANIA FOUNDATION AI</p>
+      <h1>Admin Training Center</h1>
+      <p class="muted">Sign in to manage training data, voice datasets, model jobs and evaluations.</p>
+      <form id="loginForm">
+        <label>Admin email<input id="email" type="email" autocomplete="username" required placeholder="admin@example.com"></label>
+        <label>Password<input id="password" type="password" autocomplete="current-password" required placeholder="Your admin password"></label>
+        <button type="submit" id="loginButton">Sign in securely</button>
+      </form>
+      <p class="notice" id="loginNotice" role="status">Admin authentication API is not connected yet. This page does not accept local or demo credentials.</p>
+      <a class="back-link" href="../index.html">← Back to TFAI</a>
+    </section>
+
+    <section class="dashboard" id="dashboardView" hidden>
+      <aside class="sidebar">
+        <div class="side-brand"><span class="brand-mark small">T</span><span>TFAI <b>TRAINING</b></span></div>
+        <nav>
+          <a class="active" href="#overview">Overview</a>
+          <a href="#datasets">Training data</a>
+          <a href="#voice">Voice datasets</a>
+          <a href="#review">Data review</a>
+          <a href="#jobs">Training jobs</a>
+          <a href="#evaluation">Evaluation</a>
+          <a href="#models">Model versions</a>
+          <a href="#settings">Settings</a>
+        </nav>
+        <button class="logout" id="logoutButton">Sign out</button>
+      </aside>
+      <div class="workspace">
+        <header class="topbar"><div><p class="eyebrow">CONTROL PANEL</p><h1>Training overview</h1></div><span class="status">Private workspace</span></header>
+        <div class="notice wide">Dashboard preview only — live data and actions will appear after the protected admin API and persistent storage are implemented.</div>
+        <section class="stats" id="overview">
+          <article><span>Training records</span><strong>—</strong><small>Saved in database</small></article>
+          <article><span>Pending review</span><strong>—</strong><small>Awaiting admin decision</small></article>
+          <article><span>Active jobs</span><strong>—</strong><small>Colab / GPU workers</small></article>
+          <article><span>Model candidates</span><strong>—</strong><small>Separate from production</small></article>
+        </section>
+        <section class="panel" id="datasets"><div class="panel-head"><div><h2>Collect training data</h2><p>Build instruction examples and upload reviewed datasets.</p></div></div>
+          <div class="action-grid">
+            <article><span class="tile-icon">Aa</span><h3>Text examples</h3><p>Add a prompt, ideal answer, language and task type.</p><button disabled>Create example · API pending</button></article>
+            <article id="voice"><span class="tile-icon">♫</span><h3>Voice dataset</h3><p>Upload audio with language and transcript metadata.</p><button disabled>Upload audio · API pending</button></article>
+            <article><span class="tile-icon">☷</span><h3>Conversation pairs</h3><p>Save multi-turn user and assistant examples.</p><button disabled>Build conversation · API pending</button></article>
+          </div>
+        </section>
+        <section class="panel" id="jobs"><div class="panel-head"><div><h2>Training pipeline</h2><p>Training runs create isolated model candidates.</p></div><span class="pill">Not connected</span></div>
+          <div class="pipeline"><span>Dataset validation</span><i>→</i><span>Admin review</span><i>→</i><span>SFT training</span><i>→</i><span>Evaluation</span><i>→</i><span>Publish approval</span></div>
+        </section>
+        <section class="panel" id="review"><h2>Safety and review policy</h2><p>Only explicitly approved records can enter training. Unverified or synthetic records stay excluded or quarantined. AI review cannot approve data on behalf of an admin.</p></section>
+        <section class="panel" id="evaluation"><h2>Evaluation reports</h2><p>Language coverage, instruction following, conversation quality, regressions and independent test results will be shown here.</p></section>
+        <section class="panel" id="models"><h2>Model registry</h2><p>Each candidate keeps its base version, dataset snapshot, Git commit, checkpoints and evaluation report. Production weights are never overwritten by a training run.</p></section>
+        <section class="panel" id="settings"><h2>Storage and worker settings</h2><p>Connect private persistent object storage and a scoped Colab worker credential through server-side secrets — never through browser code or Git.</p></section>
+      </div>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
