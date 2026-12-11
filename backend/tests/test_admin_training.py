@@ -92,7 +92,7 @@ class AdminTrainingApiTests(unittest.TestCase):
         record = self._approved_record(1)
         record.status = "pending_review"
         self.db.commit()
-        request = admin_api.RecordReview(decision="approved", reviewer="Admin reviewer", native_review_attested=False)
+        request = admin_api.RecordReview(decision="approved", reviewer="", native_review_attested=False)
         result = admin_api.review_record(record.id, request, admin=self.admin, db=self.db)
         self.assertEqual(result["status"], "approved")
         self.assertFalse(result["native_review_attested"])
