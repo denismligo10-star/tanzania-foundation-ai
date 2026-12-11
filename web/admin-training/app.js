@@ -52,10 +52,8 @@
   $("recordsBody").addEventListener("click",async e=>{
     const b=e.target.closest("[data-review]");if(!b)return;
     const id=b.dataset.review,decision=b.dataset.decision;
-    let reviewer=prompt("Enter the name of the human reviewer. Approval also requires an explicit native-language review attestation.");
-    if(!reviewer)return;
-    const native=decision==="approved"?confirm("Has this record genuinely been reviewed by a competent native speaker of the selected language?"):false;
-    if(decision==="approved"&&!native){alert("Approval cancelled. Native-speaker attestation is required.");return;}
+    const reviewer=""; // The API records the authenticated admin account as approver.
+    const native=decision==="approved"?confirm("Optional: was this record also checked by a native speaker? Choose Cancel to leave this metadata unset."):false;
     try{await api("/api/admin/records/"+id+"/review",{method:"POST",body:JSON.stringify({decision,reviewer,native_review_attested:native})});await Promise.all([loadRecords(),loadOverview()]);}
     catch(err){alert(err.message);}
   });
