@@ -168,7 +168,7 @@ def run_one_job():
                      json={"version": version, "sha256": digest})
         with open(candidate_path, "rb") as stream:
             put = requests.put(upload["upload_url"], data=stream,
-                headers={"Content-Type": "application/octet-stream"}, timeout=900)
+                headers={"Content-Type": "application/octet-stream", "x-amz-meta-sha256": digest}, timeout=900)
         put.raise_for_status()
         manifest = {
             "base_model_version": job.get("base_model_version", "unknown"),
