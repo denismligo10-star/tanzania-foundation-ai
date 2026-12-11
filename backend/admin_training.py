@@ -57,8 +57,8 @@ class TrainingJob(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     status: Mapped[str] = mapped_column(String(24), default="queued", index=True)
     dataset_snapshot_json: Mapped[str] = mapped_column(Text)
-    base_model_version: Mapped[str] = mapped_column(String(80), default="production-current")
-    code_ref: Mapped[str] = mapped_column(String(100), default="feature/admin-ai-training-center")
+    base_model_version: Mapped[str] = mapped_column(String(80), default="tfai-v2-base")
+    code_ref: Mapped[str] = mapped_column(String(100), default="staging/render-preview-2026-12-08")
     progress: Mapped[int] = mapped_column(Integer, default=0)
     message: Mapped[str] = mapped_column(Text, default="Waiting for a connected Colab worker.")
     artifact_manifest: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -81,7 +81,7 @@ class RecordCreate(BaseModel):
 
 class RecordReview(BaseModel):
     decision: str = Field(pattern="^(approved|rejected|quarantined)$")
-    reviewer: str = Field(min_length=2, max_length=160)
+    reviewer: str = Field(default="", max_length=160)
     native_review_attested: bool = False
 
 
@@ -201,7 +201,7 @@ def review_record(record_id: int, data: RecordReview, admin: AdminUser = Depends
     if data.decision == "approved" and not data.reviewer.strip():
         raise HTTPException(status_code=422, detail="Approval requires a named human admin reviewer.")
     row.status = data.decision
-    row.reviewer = data.reviewer.strip()
+    row.reviewer = admin.email
     row.native_review_attested = bool(data.native_review_attested)
     row.updated_at = datetime.now(timezone.utc)
     db.commit()
@@ -221,14 +221,18 @@ def create_training_job(admin: AdminUser = Depends(admin_from_token), db: Sessio
     # Explicit human admin review is the active gate. Native-speaker attestation
     # is optional metadata, not a blocker. Pending/rejected/quarantined rows stay out.
     approved = db.scalars(select(TrainingRecord).where(TrainingRecord.status == "approved")).all()
-    if len(approved) < 32:
+    language_counts = {language: sum(1 for row in approved if row.language == language) for language in LANGUAGES}
+    missing_languages = {language: count for language, count in language_counts.items() if count < 2}
+    if len(approved) < 32 or missing_languages:
         raise HTTPException(status_code=409, detail={
-            "message": "Training blocked: at least 32 strictly approved records are required.",
+            "message": "Training blocked: at least 32 strictly approved records and at least 2 records per language are required.",
             "strict_approved_records": len(approved), "required": 32,
-            "note": "Only records explicitly approved by a named human admin reviewer are eligible; pending, rejected and quarantined rows are excluded."
+            "language_counts": language_counts, "languages_below_minimum": missing_languages,
+            "note": "Only records explicitly approved by a named admin account are eligible; pending, rejected and quarantined rows are excluded. Native-speaker attestation is optional."
         })
     snapshot = [{"id": row.id, "language": row.language, "task_type": row.task_type,
-                 "prompt": row.prompt, "response": row.response} for row in approved]
+                 "prompt": row.prompt, "response": row.response, "approved_by": row.reviewer,
+                 "approved_at": row.updated_at.isoformat() if row.updated_at else None} for row in approved]
     job = TrainingJob(dataset_snapshot_json=json.dumps(snapshot, ensure_ascii=False),
                       created_by=admin.id, message="Queued; waiting for an authenticated Colab worker.")
     db.add(job)
