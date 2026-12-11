@@ -1,5 +1,7 @@
 (() => {
-  const API = window.TFAI_API_URL || "https://tanzania-foundation-ai-language-preview.onrender.com";
+  // The admin page is served by the staging API under /app/admin-training/.
+  // Same-origin requests avoid pointing the dashboard at the separate static-site host.
+  const API = window.TFAI_API_URL || window.location.origin;
   const $ = (id) => document.getElementById(id);
   const loginView=$("loginView"), dashboard=$("dashboardView");
   let token=sessionStorage.getItem("tfai_admin_session")||"";
