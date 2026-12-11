@@ -8,7 +8,7 @@
   let records=[];
   const esc=(s)=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   async function api(path, options={}) {
-    const headers={"Content-Type":"application/json",...(options.headers||{})};
+    const headers={...(options.body instanceof FormData?{}:{"Content-Type":"application/json"}),...(options.headers||{})};
     if(token) headers.Authorization="Bearer "+token;
     const res=await fetch(API+path,{...options,headers});
     const data=await res.json().catch(()=>({detail:"Unexpected server response"}));
@@ -64,5 +64,29 @@
     try{await api("/api/admin/training-jobs",{method:"POST",body:"{}"});$("globalNotice").textContent="Training job queued. It will wait for an authenticated Colab worker.";await loadOverview();}
     catch(err){$("globalNotice").textContent=err.message;}
   });
+  async function loadAudio(){
+    const rows=await api("/api/admin/audio");
+    $("audioList").innerHTML=rows.length?rows.map(a=>"<div class=\"job-item\"><strong>Audio #"+a.id+" · "+esc(a.language)+" · "+esc(a.status)+"</strong>"+esc(a.original_name)+" · "+a.size_bytes+" bytes"+(a.transcript?"<p>"+esc(a.transcript)+"</p>":"")+"</div>").join(""):"No audio uploads yet."; 
+  }
+  async function loadCandidates(){
+    const rows=await api("/api/admin/candidates");
+    $("candidateList").innerHTML=rows.length?rows.map(a=>"<div class=\"job-item\"><strong>"+esc(a.version)+" · "+esc(a.status)+"</strong>SHA-256: "+esc(a.sha256)+(a.status==="passed"?"<button data-stage=\""+a.id+"\">Request Staging activation</button>":"")+"</div>").join(""):"No candidate models registered."; 
+  }
+  $("audioForm").addEventListener("submit",async e=>{
+    e.preventDefault();const status=$("audioStatus");status.textContent="Uploading privately…";
+    const file=$("audioFile").files[0];if(!file)return;
+    const body=new FormData();body.append("file",file);
+    try{await api("/api/admin/audio?language="+encodeURIComponent($("audioLanguage").value),{method:"POST",body});$("audioForm").reset();status.textContent="Audio stored privately. It is waiting for the Colab transcription worker.";await loadAudio();}
+    catch(err){status.textContent=err.message;}
+  });
+  $("refreshCandidates").addEventListener("click",()=>loadCandidates().catch(e=>$("globalNotice").textContent=e.message));
+  $("candidateList").addEventListener("click",async e=>{
+    const b=e.target.closest("[data-stage]");if(!b)return;
+    if(!confirm("Request candidate activation on Staging only?"))return;
+    try{await api("/api/admin/candidates/"+b.dataset.stage+"/stage",{method:"POST",body:"{}"});await loadCandidates();}
+    catch(err){$("globalNotice").textContent=err.message;}
+  });
+  const originalEnter=enter;
+  enter=async function(){await originalEnter();await Promise.all([loadAudio(),loadCandidates()]);};
   if(token) enter().catch(e=>{token="";sessionStorage.removeItem("tfai_admin_session");showLogin(e.message);});
 })();
