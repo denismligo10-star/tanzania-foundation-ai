@@ -15,6 +15,7 @@ from settings import read_settings, write_settings, SettingsUpdate, require_admi
 from conversation_context import build_chat_prompt, encode_bounded_prompt
 from accounts_projects import router as accounts_projects_router, initialize_database
 from admin_training import router as admin_training_router, initialize_admin_training
+from admin_training_extensions import router as admin_training_extensions_router, initialize_admin_training_extensions
 
 BASE_DIR = Path(__file__).resolve().parent
 MODEL_DIR = BASE_DIR / "model"
@@ -56,6 +57,7 @@ app.add_middleware(
 
 app.include_router(accounts_projects_router)
 app.include_router(admin_training_router)
+app.include_router(admin_training_extensions_router)
 
 
 class ChatTurn(BaseModel):
@@ -80,6 +82,7 @@ def load_tfai():
     try:
         initialize_database()
         initialize_admin_training()
+        initialize_admin_training_extensions()
         print("TFAI CLOUD DATABASE INITIALIZED")
     except Exception as error:
         # Keep the AI API available if PostgreSQL is temporarily unreachable.
