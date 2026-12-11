@@ -1,17 +1,66 @@
 (() => {
-  const form = document.getElementById("loginForm");
-  if (!form) return;
-  const notice = document.getElementById("loginNotice");
-  const button = document.getElementById("loginButton");
-  form.addEventListener("submit", (event) => {
-    event.preventDefault();
-    notice.textContent = "Sign-in is not enabled yet. The secure /api/admin/auth/login endpoint must be implemented and configured before this portal can authenticate an administrator.";
-    button.disabled = true;
-    button.textContent = "Backend connection required";
+  const API = window.TFAI_API_URL || "https://tanzania-foundation-ai.onrender.com";
+  const $ = (id) => document.getElementById(id);
+  const loginView=$("loginView"), dashboard=$("dashboardView");
+  let token=sessionStorage.getItem("tfai_admin_session")||"";
+  let records=[];
+  const esc=(s)=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  async function api(path, options={}) {
+    const headers={"Content-Type":"application/json",...(options.headers||{})};
+    if(token) headers.Authorization="Bearer "+token;
+    const res=await fetch(API+path,{...options,headers});
+    const data=await res.json().catch(()=>({detail:"Unexpected server response"}));
+    if(!res.ok) throw new Error(typeof data.detail==="string"?data.detail:JSON.stringify(data.detail||data));
+    return data;
+  }
+  function showLogin(message="") {loginView.hidden=false;dashboard.hidden=true;if(message)$("loginNotice").textContent=message;}
+  function showDashboard(admin){loginView.hidden=true;dashboard.hidden=false;$("adminIdentity").textContent=admin.email;}
+  async function loadOverview(){
+    const data=await api("/api/admin/overview");
+    const counts=data.records_by_status||{};
+    $("countDraft").textContent=counts.draft||0;
+    $("countPending").textContent=counts.pending_review||0;
+    $("countApproved").textContent=counts.approved||0;
+    const jobs=await api("/api/admin/training-jobs");
+    $("countJobs").textContent=jobs.length;
+    $("jobsList").innerHTML=jobs.length?jobs.map(j=>`<div class="job-item"><strong>Job #${j.id} · ${esc(j.status)}</strong>${esc(j.message)}<progress max="100" value="${j.progress||0}"></progress><span>${j.progress||0}%</span></div>`).join(""):"No training jobs yet.";
+  }
+  async function loadRecords(){
+    records=await api("/api/admin/records");
+    $("recordsBody").innerHTML=records.length?records.map(r=>`<tr><td>${esc(r.language)}</td><td>${esc(r.task_type)}</td><td><b>Q:</b> ${esc(r.prompt.slice(0,180))}<br><b>A:</b> ${esc(r.response.slice(0,180))}</td><td>${esc(r.status)}</td><td>${r.status==="pending_review"?`<button data-review="${r.id}" data-decision="approved">Approve</button><button class="secondary" data-review="${r.id}" data-decision="rejected">Reject</button><button class="secondary" data-review="${r.id}" data-decision="quarantined">Quarantine</button>`:"—"}</td></tr>`).join(""):'<tr><td colspan="5">No training records saved yet.</td></tr>';
+  }
+  async function enter(){
+    const me=await api("/api/admin/auth/me");
+    showDashboard(me);
+    await Promise.all([loadOverview(),loadRecords()]);
+  }
+  $("loginForm").addEventListener("submit",async e=>{
+    e.preventDefault();const b=$("loginButton");b.disabled=true;b.textContent="Signing in…";
+    try{const d=await api("/api/admin/auth/login",{method:"POST",body:JSON.stringify({email:$("email").value,password:$("password").value})});token=d.access_token;sessionStorage.setItem("tfai_admin_session",token);await enter();}
+    catch(err){token="";sessionStorage.removeItem("tfai_admin_session");$("loginNotice").textContent=err.message;}
+    finally{b.disabled=false;b.textContent="Sign in securely";}
   });
-  const logout = document.getElementById("logoutButton");
-  if (logout) logout.addEventListener("click", () => {
-    document.getElementById("dashboardView").hidden = true;
-    document.getElementById("loginView").hidden = false;
+  $("logoutButton").addEventListener("click",()=>{token="";sessionStorage.removeItem("tfai_admin_session");showLogin("You have signed out.");});
+  $("recordForm").addEventListener("submit",async e=>{
+    e.preventDefault();const status=$("recordStatus");status.textContent="Saving…";
+    try{await api("/api/admin/records",{method:"POST",body:JSON.stringify({language:$("language").value,task_type:$("taskType").value,prompt:$("prompt").value,response:$("response").value})});$("recordForm").reset();status.textContent="Saved to the database. Record is pending review.";await Promise.all([loadRecords(),loadOverview()]);}
+    catch(err){status.textContent=err.message;}
   });
+  $("refreshRecords").addEventListener("click",async()=>{try{await Promise.all([loadRecords(),loadOverview()]);}catch(e){$("globalNotice").textContent=e.message;}});
+  $("recordsBody").addEventListener("click",async e=>{
+    const b=e.target.closest("[data-review]");if(!b)return;
+    const id=b.dataset.review,decision=b.dataset.decision;
+    let reviewer=prompt("Enter the name of the human reviewer. Approval also requires an explicit native-language review attestation.");
+    if(!reviewer)return;
+    const native=decision==="approved"?confirm("Has this record genuinely been reviewed by a competent native speaker of the selected language?"):false;
+    if(decision==="approved"&&!native){alert("Approval cancelled. Native-speaker attestation is required.");return;}
+    try{await api("/api/admin/records/"+id+"/review",{method:"POST",body:JSON.stringify({decision,reviewer,native_review_attested:native})});await Promise.all([loadRecords(),loadOverview()]);}
+    catch(err){alert(err.message);}
+  });
+  $("startTraining").addEventListener("click",async()=>{
+    if(!confirm("Queue an SFT job using only strictly approved records? Production weights will not be changed."))return;
+    try{await api("/api/admin/training-jobs",{method:"POST",body:"{}"});$("globalNotice").textContent="Training job queued. It will wait for an authenticated Colab worker.";await loadOverview();}
+    catch(err){$("globalNotice").textContent=err.message;}
+  });
+  if(token) enter().catch(e=>{token="";sessionStorage.removeItem("tfai_admin_session");showLogin(e.message);});
 })();
