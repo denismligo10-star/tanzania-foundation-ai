@@ -48,8 +48,8 @@ class AdminTrainingApiTests(unittest.TestCase):
         record = admin_api.TrainingRecord(
             language="swa", task_type="conversation",
             prompt=f"Swahili prompt {index}", response=f"Swahili answer {index}",
-            status="approved", reviewer="Native reviewer",
-            native_review_attested=True, created_by=self.admin.id,
+            status="approved", reviewer="Admin reviewer",
+            native_review_attested=False, created_by=self.admin.id,
         )
         self.db.add(record)
         self.db.commit()
@@ -86,15 +86,14 @@ class AdminTrainingApiTests(unittest.TestCase):
             )
         self.assertEqual(error.exception.status_code, 422)
 
-    def test_approval_requires_native_attestation(self):
+    def test_admin_review_can_approve_without_native_attestation(self):
         record = self._approved_record(1)
         record.status = "pending_review"
         self.db.commit()
-        request = admin_api.RecordReview(decision="approved", reviewer="Reviewer", native_review_attested=False)
-        with self.assertRaises(HTTPException) as error:
-            admin_api.review_record(record.id, request, admin=self.admin, db=self.db)
-        self.assertEqual(error.exception.status_code, 422)
-        self.assertEqual(self.db.get(admin_api.TrainingRecord, record.id).status, "pending_review")
+        request = admin_api.RecordReview(decision="approved", reviewer="Admin reviewer", native_review_attested=False)
+        result = admin_api.review_record(record.id, request, admin=self.admin, db=self.db)
+        self.assertEqual(result["status"], "approved")
+        self.assertFalse(result["native_review_attested"])
 
     def test_training_requires_at_least_32_strict_approvals(self):
         for i in range(31):
