@@ -25,6 +25,13 @@ from admin_training import (
 )
 
 router = APIRouter(prefix="/api/admin", tags=["admin training extensions"])
+
+
+def initialize_admin_training_extensions() -> None:
+    """Create extension tables using the shared SQLAlchemy metadata."""
+    from accounts_projects import engine
+    if engine is not None:
+        Base.metadata.create_all(bind=engine)
 AUDIO_MAX_BYTES = int(os.getenv("TFAI_AUDIO_MAX_BYTES", str(25 * 1024 * 1024)))
 AUDIO_TYPES = {"audio/wav", "audio/x-wav", "audio/mpeg", "audio/mp4", "audio/ogg", "audio/webm", "audio/flac"}
 LANGUAGES = {"swa", "eng", "hau", "yor", "ibo", "amh", "zul"}
@@ -189,6 +196,20 @@ def _evaluation_passes(manifest: dict) -> tuple[bool, list[str]]:
     return not failures, failures
 
 
+@router.post("/worker/candidates/upload-url", dependencies=[Depends(worker_auth)])
+def candidate_upload_url(payload: dict):
+    version = str(payload.get("version", "")).strip()
+    if not version or len(version) > 100 or any(ch not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-" for ch in version):
+        raise HTTPException(status_code=422, detail="Invalid candidate version.")
+    client, bucket = _s3()
+    key = f"tfai/candidates/{version}/{uuid.uuid4().hex}.pt"
+    try:
+        url = client.generate_presigned_url("put_object", Params={"Bucket": bucket, "Key": key, "ContentType": "application/octet-stream"}, ExpiresIn=900)
+    except Exception:
+        raise HTTPException(status_code=502, detail="Could not create private candidate upload URL.")
+    return {"object_key": key, "upload_url": url, "expires_in": 900}
+
+
 @router.post("/worker/candidates", status_code=201, dependencies=[Depends(worker_auth)])
 def register_candidate(data: CandidateCreate, db: Session = Depends(db_session)):
     job = db.get(__import__("admin_training").TrainingJob, data.job_id)
@@ -198,6 +219,15 @@ def register_candidate(data: CandidateCreate, db: Session = Depends(db_session))
         raise HTTPException(status_code=409, detail="Candidate version already exists.")
     if data.manifest.get("artifact_sha256") != data.sha256:
         raise HTTPException(status_code=422, detail="Artifact SHA-256 does not match evaluation manifest.")
+    client, bucket = _s3()
+    try:
+        stored = client.head_object(Bucket=bucket, Key=data.object_key)
+    except Exception:
+        raise HTTPException(status_code=404, detail="Candidate artifact is not present in private storage.")
+    if int(stored.get("ContentLength", 0)) <= 0:
+        raise HTTPException(status_code=422, detail="Candidate artifact is empty.")
+    if stored.get("Metadata", {}).get("sha256") != data.sha256:
+        raise HTTPException(status_code=422, detail="Stored artifact SHA-256 metadata does not match manifest.")
     passed, failures = _evaluation_passes(data.manifest)
     row = ModelCandidate(version=data.version, object_key=data.object_key, sha256=data.sha256,
                          manifest_json=json.dumps(data.manifest, ensure_ascii=False),
