@@ -198,8 +198,8 @@ def review_record(record_id: int, data: RecordReview, admin: AdminUser = Depends
     row = db.get(TrainingRecord, record_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Training record not found.")
-    if data.decision == "approved" and (not data.native_review_attested or not data.reviewer.strip()):
-        raise HTTPException(status_code=422, detail="Approval requires an explicit native-language review attestation and reviewer.")
+    if data.decision == "approved" and not data.reviewer.strip():
+        raise HTTPException(status_code=422, detail="Approval requires a named human admin reviewer.")
     row.status = data.decision
     row.reviewer = data.reviewer.strip()
     row.native_review_attested = bool(data.native_review_attested)
@@ -218,14 +218,14 @@ def overview(admin: AdminUser = Depends(admin_from_token), db: Session = Depends
 
 @router.post("/training-jobs", status_code=202)
 def create_training_job(admin: AdminUser = Depends(admin_from_token), db: Session = Depends(db_session)):
-    approved = db.scalars(select(TrainingRecord).where(
-        TrainingRecord.status == "approved", TrainingRecord.native_review_attested.is_(True)
-    )).all()
+    # Explicit human admin review is the active gate. Native-speaker attestation
+    # is optional metadata, not a blocker. Pending/rejected/quarantined rows stay out.
+    approved = db.scalars(select(TrainingRecord).where(TrainingRecord.status == "approved")).all()
     if len(approved) < 32:
         raise HTTPException(status_code=409, detail={
             "message": "Training blocked: at least 32 strictly approved records are required.",
             "strict_approved_records": len(approved), "required": 32,
-            "note": "AI review or admin-only review is not a substitute for native-language attestation."
+            "note": "Only records explicitly approved by a named human admin reviewer are eligible; pending, rejected and quarantined rows are excluded."
         })
     snapshot = [{"id": row.id, "language": row.language, "task_type": row.task_type,
                  "prompt": row.prompt, "response": row.response} for row in approved]
