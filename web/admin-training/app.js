@@ -68,7 +68,7 @@
   }
   async function loadCandidates(){
     const rows=await api("/api/admin/candidates");
-    $("candidateList").innerHTML=rows.length?rows.map(a=>"<div class=\"job-item\"><strong>"+esc(a.version)+" · "+esc(a.status)+"</strong>SHA-256: "+esc(a.sha256)+(a.status==="passed"?"<button data-stage=\""+a.id+"\">Request Staging activation</button>":"")+"</div>").join(""):"No candidate models registered."; 
+    $("candidateList").innerHTML=rows.length?rows.map(a=>"<div class=\"job-item\"><strong>"+esc(a.version)+" · "+esc(a.status)+"</strong>SHA-256: "+esc(a.sha256)+(a.status==="passed"?"<button data-stage=\""+a.id+"\">Activate on Staging</button>":a.status==="active_staging"?"<button class=\"secondary\" data-rollback=\""+a.id+"\">Rollback Staging model</button>":"")+"</div>").join(""):"No candidate models registered."; 
   }
   $("audioForm").addEventListener("submit",async e=>{
     e.preventDefault();const status=$("audioStatus");status.textContent="Uploading privately…";
@@ -79,9 +79,13 @@
   });
   $("refreshCandidates").addEventListener("click",()=>loadCandidates().catch(e=>$("globalNotice").textContent=e.message));
   $("candidateList").addEventListener("click",async e=>{
-    const b=e.target.closest("[data-stage]");if(!b)return;
-    if(!confirm("Request candidate activation on Staging only?"))return;
-    try{await api("/api/admin/candidates/"+b.dataset.stage+"/stage",{method:"POST",body:"{}"});await loadCandidates();}
+    const stage=e.target.closest("[data-stage]");
+    const rollback=e.target.closest("[data-rollback]");
+    if(!stage&&!rollback)return;
+    const id=stage?stage.dataset.stage:rollback.dataset.rollback;
+    const action=stage?"stage":"rollback";
+    if(!confirm(action==="stage"?"Load this evaluation-passing candidate into the Staging process only?":"Restore the original Staging base model now?"))return;
+    try{await api("/api/admin/candidates/"+id+"/"+action,{method:"POST",body:"{}"});await loadCandidates();}
     catch(err){$("globalNotice").textContent=err.message;}
   });
   const originalEnter=enter;
