@@ -1,5 +1,5 @@
 (() => {
-  const API = window.TFAI_API_URL || "https://tanzania-foundation-ai.onrender.com";
+  const API = window.TFAI_API_URL || "https://tanzania-foundation-ai-language-preview.onrender.com";
   const $ = (id) => document.getElementById(id);
   const loginView=$("loginView"), dashboard=$("dashboardView");
   let token=sessionStorage.getItem("tfai_admin_session")||"";
