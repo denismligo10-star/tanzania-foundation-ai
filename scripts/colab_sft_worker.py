@@ -103,94 +103,105 @@ def eval_loss(model, rows, tokenizer, block_size):
     return sum(losses) / len(losses)
 
 def run_one_job():
-    with tempfile.TemporaryDirectory(prefix="tfai-colab-") as temp:
-        root = Path(temp)
-        repo_dir = root / "repo"
-        subprocess.run(["git", "clone", "--depth", "1", "--branch", BRANCH,
-                        f"https://github.com/{REPO}.git", str(repo_dir)], check=True)
-        commit = subprocess.check_output(["git", "-C", str(repo_dir), "rev-parse", "HEAD"], text=True).strip()
-        import sys
-        sys.path.insert(0, str(repo_dir / "backend"))
-        from model.transformer import TanzaniaFoundationAI
-        config = json.loads((repo_dir / "backend/model/config.json").read_text())
-        tokenizer = Tokenizer.from_file(str(repo_dir / "backend/model/tokenizer.json"))
-        if tokenizer.get_vocab_size() != int(config["vocab_size"]):
-            raise RuntimeError("Tokenizer/config vocabulary mismatch.")
-        if int(config["block_size"]) != 512 or int(config["vocab_size"]) != 16000:
-            raise RuntimeError("Unexpected base model architecture; refusing incompatible SFT.")
-
-        job_payload = api("POST", "/api/admin/worker/claim")
-        job = job_payload.get("job")
-        if not job:
-            print("No queued TFAI SFT job.")
-            return False
-        job_id = int(job["id"])
-        records, counts = validate_records(job_payload.get("training_records", []))
-        train_rows, val_rows = split_by_language(records)
-        model = TanzaniaFoundationAI(config).to(DEVICE)
-        s3 = make_s3()
-        base_path = root / "base_model.pt"
-        s3.download_file(BUCKET, BASE_KEY, str(base_path))
-        state = torch.load(base_path, map_location=DEVICE, weights_only=True)
-        model.load_state_dict(state, strict=True)
-        del state
-        base_eval = eval_loss(model, val_rows, tokenizer, int(config["block_size"]))
-
-        def status(progress, message, state="running", manifest=None):
-            body = {"status": state, "progress": progress, "message": message}
-            if manifest is not None:
-                body["artifact_manifest"] = manifest
-            api("POST", f"/api/admin/worker/jobs/{job_id}/status", json=body)
-
-        status(5, f"Validated {len(records)} approved examples across 7 languages; base eval started.")
-        optimizer = torch.optim.AdamW(model.parameters(), lr=float(os.getenv("TFAI_SFT_LR", "0.00001")), weight_decay=0.01)
-        steps = int(os.getenv("TFAI_SFT_STEPS", "300"))
-        batch_size = int(os.getenv("TFAI_SFT_BATCH_SIZE", "4"))
-        model.train()
-        for step in range(1, steps + 1):
-            batch = random.sample(train_rows, min(batch_size, len(train_rows)))
-            x, y = build_batch(batch, tokenizer, int(config["block_size"]), DEVICE)
-            optimizer.zero_grad(set_to_none=True)
-            _, loss = model(x, y)
-            if loss is None or not torch.isfinite(loss):
-                raise RuntimeError(f"Non-finite SFT loss at step {step}.")
-            loss.backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-            optimizer.step()
-            if step == 1 or step % 10 == 0:
-                status(min(85, 5 + int(80 * step / steps)), f"SFT step {step}/{steps}; loss={loss.item():.5f}")
-        candidate_eval = eval_loss(model, val_rows, tokenizer, int(config["block_size"]))
-        candidate_path = root / "candidate.pt"
-        torch.save({k: v.detach().cpu() for k, v in model.state_dict().items()}, candidate_path)
-        digest = sha256_file(candidate_path)
-        version = f"tfai-sft-job-{job_id}-{commit[:8]}"
-        upload = api("POST", "/api/admin/worker/candidates/upload-url",
-                     json={"version": version, "sha256": digest})
-        with open(candidate_path, "rb") as stream:
-            put = requests.put(upload["upload_url"], data=stream,
-                headers={"Content-Type": "application/octet-stream", "x-amz-meta-sha256": digest}, timeout=900)
-        put.raise_for_status()
-        manifest = {
-            "base_model_version": job.get("base_model_version", "unknown"),
-            "candidate_model_version": version,
-            "evaluation_dataset_id": f"job-{job_id}-deterministic-language-stratified-holdout",
-            "metrics": {"eval_loss": candidate_eval, "base_eval_loss": base_eval,
-                        "language_coverage": len([k for k,v in counts.items() if v >= 2]),
-                        "train_records": len(train_rows), "validation_records": len(val_rows),
-                        "training_steps": steps, "device": DEVICE},
-            "languages": sorted(counts.keys()), "artifact_sha256": digest,
-            "candidate_sha256": digest, "code_commit": commit,
-            "dataset_counts": counts, "evaluation_split_seed": SEED,
-            "architecture": config
-        }
-        candidate = api("POST", "/api/admin/worker/candidates", json={
-            "version": version, "object_key": upload["object_key"], "sha256": digest,
-            "job_id": job_id, "manifest": manifest
-        })
-        status(100, f"Candidate registered with status {candidate['status']}; base eval={base_eval:.5f}, candidate eval={candidate_eval:.5f}.",
-               "completed", {"candidate_id": candidate["id"], **manifest})
-        print(json.dumps({"job_id": job_id, "candidate": candidate, "manifest": manifest}, indent=2))
-        return True
+    job_id = None
+    try:
+        with tempfile.TemporaryDirectory(prefix="tfai-colab-") as temp:
+            root = Path(temp)
+            repo_dir = root / "repo"
+            subprocess.run(["git", "clone", "--depth", "1", "--branch", BRANCH,
+                            f"https://github.com/{REPO}.git", str(repo_dir)], check=True)
+            commit = subprocess.check_output(["git", "-C", str(repo_dir), "rev-parse", "HEAD"], text=True).strip()
+            import sys
+            sys.path.insert(0, str(repo_dir / "backend"))
+            from model.transformer import TanzaniaFoundationAI
+            config = json.loads((repo_dir / "backend/model/config.json").read_text())
+            tokenizer = Tokenizer.from_file(str(repo_dir / "backend/model/tokenizer.json"))
+            if tokenizer.get_vocab_size() != int(config["vocab_size"]):
+                raise RuntimeError("Tokenizer/config vocabulary mismatch.")
+            if int(config["block_size"]) != 512 or int(config["vocab_size"]) != 16000:
+                raise RuntimeError("Unexpected base model architecture; refusing incompatible SFT.")
+    
+            job_payload = api("POST", "/api/admin/worker/claim")
+            job = job_payload.get("job")
+            if not job:
+                print("No queued TFAI SFT job.")
+                return False
+            job_id = int(job["id"])
+            records, counts = validate_records(job_payload.get("training_records", []))
+            train_rows, val_rows = split_by_language(records)
+            model = TanzaniaFoundationAI(config).to(DEVICE)
+            s3 = make_s3()
+            base_path = root / "base_model.pt"
+            s3.download_file(BUCKET, BASE_KEY, str(base_path))
+            state = torch.load(base_path, map_location=DEVICE, weights_only=True)
+            model.load_state_dict(state, strict=True)
+            del state
+            base_eval = eval_loss(model, val_rows, tokenizer, int(config["block_size"]))
+    
+            def status(progress, message, state="running", manifest=None):
+                body = {"status": state, "progress": progress, "message": message}
+                if manifest is not None:
+                    body["artifact_manifest"] = manifest
+                api("POST", f"/api/admin/worker/jobs/{job_id}/status", json=body)
+    
+            status(5, f"Validated {len(records)} approved examples across 7 languages; base eval started.")
+            optimizer = torch.optim.AdamW(model.parameters(), lr=float(os.getenv("TFAI_SFT_LR", "0.00001")), weight_decay=0.01)
+            steps = int(os.getenv("TFAI_SFT_STEPS", "300"))
+            batch_size = int(os.getenv("TFAI_SFT_BATCH_SIZE", "4"))
+            model.train()
+            for step in range(1, steps + 1):
+                batch = random.sample(train_rows, min(batch_size, len(train_rows)))
+                x, y = build_batch(batch, tokenizer, int(config["block_size"]), DEVICE)
+                optimizer.zero_grad(set_to_none=True)
+                _, loss = model(x, y)
+                if loss is None or not torch.isfinite(loss):
+                    raise RuntimeError(f"Non-finite SFT loss at step {step}.")
+                loss.backward()
+                torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+                optimizer.step()
+                if step == 1 or step % 10 == 0:
+                    status(min(85, 5 + int(80 * step / steps)), f"SFT step {step}/{steps}; loss={loss.item():.5f}")
+            candidate_eval = eval_loss(model, val_rows, tokenizer, int(config["block_size"]))
+            candidate_path = root / "candidate.pt"
+            torch.save({k: v.detach().cpu() for k, v in model.state_dict().items()}, candidate_path)
+            digest = sha256_file(candidate_path)
+            version = f"tfai-sft-job-{job_id}-{commit[:8]}"
+            upload = api("POST", "/api/admin/worker/candidates/upload-url",
+                         json={"version": version, "sha256": digest})
+            with open(candidate_path, "rb") as stream:
+                put = requests.put(upload["upload_url"], data=stream,
+                    headers={"Content-Type": "application/octet-stream", "x-amz-meta-sha256": digest}, timeout=900)
+            put.raise_for_status()
+            manifest = {
+                "base_model_version": job.get("base_model_version", "unknown"),
+                "candidate_model_version": version,
+                "evaluation_dataset_id": f"job-{job_id}-deterministic-language-stratified-holdout",
+                "metrics": {"eval_loss": candidate_eval, "base_eval_loss": base_eval,
+                            "language_coverage": len([k for k,v in counts.items() if v >= 2]),
+                            "train_records": len(train_rows), "validation_records": len(val_rows),
+                            "training_steps": steps, "device": DEVICE},
+                "languages": sorted(counts.keys()), "artifact_sha256": digest,
+                "candidate_sha256": digest, "code_commit": commit,
+                "dataset_counts": counts, "evaluation_split_seed": SEED,
+                "architecture": config
+            }
+            candidate = api("POST", "/api/admin/worker/candidates", json={
+                "version": version, "object_key": upload["object_key"], "sha256": digest,
+                "job_id": job_id, "manifest": manifest
+            })
+            status(100, f"Candidate registered with status {candidate['status']}; base eval={base_eval:.5f}, candidate eval={candidate_eval:.5f}.",
+                   "completed", {"candidate_id": candidate["id"], **manifest})
+            print(json.dumps({"job_id": job_id, "candidate": candidate, "manifest": manifest}, indent=2))
+            return True
+    except Exception as error:
+        if job_id is not None:
+            try:
+                api("POST", f"/api/admin/worker/jobs/{job_id}/status",
+                    json={"status": "failed", "progress": 0,
+                          "message": f"SFT worker failed: {type(error).__name__}"})
+            except Exception:
+                pass
+        raise
 
 if __name__ == "__main__":
     run_one_job()
