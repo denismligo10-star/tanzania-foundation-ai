@@ -281,10 +281,16 @@ def worker_update_job(job_id: int, payload: dict, db: Session = Depends(db_sessi
     row = db.get(TrainingJob, job_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Training job not found.")
+    # A worker must not resurrect a cancelled or already terminal job.
+    # Only the worker that claimed a job in the running state may update it.
+    if row.status != "running":
+        raise HTTPException(status_code=409, detail=f"Job is not running (current status: {row.status}).")
     status_value = str(payload.get("status", "running"))
     if status_value not in {"running", "completed", "failed"}:
         raise HTTPException(status_code=422, detail="Invalid worker job status.")
     progress = int(payload.get("progress", row.progress))
+    if status_value == "completed" and (progress != 100 or not payload.get("artifact_manifest")):
+        raise HTTPException(status_code=422, detail="Completion requires 100% progress and an artifact manifest.")
     if not 0 <= progress <= 100:
         raise HTTPException(status_code=422, detail="Progress must be between 0 and 100.")
     row.status = status_value
