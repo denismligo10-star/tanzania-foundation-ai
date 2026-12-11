@@ -44,10 +44,12 @@ class AdminTrainingApiTests(unittest.TestCase):
     def tearDown(self):
         self.db.close()
 
-    def _approved_record(self, index):
+    def _approved_record(self, index, language=None):
+        languages = sorted(admin_api.LANGUAGES)
+        language = language or languages[index % len(languages)]
         record = admin_api.TrainingRecord(
-            language="swa", task_type="conversation",
-            prompt=f"Swahili prompt {index}", response=f"Swahili answer {index}",
+            language=language, task_type="conversation",
+            prompt=f"{language} prompt {index}", response=f"{language} answer {index}",
             status="approved", reviewer="Admin reviewer",
             native_review_attested=False, created_by=self.admin.id,
         )
@@ -117,6 +119,8 @@ class AdminTrainingApiTests(unittest.TestCase):
         snapshot = json.loads(self.db.get(admin_api.TrainingJob, result["id"]).dataset_snapshot_json)
         self.assertEqual(len(snapshot), 32)
         self.assertNotIn("unverified", [row["prompt"] for row in snapshot])
+        self.assertEqual({language: sum(row["language"] == language for row in snapshot)
+                          for language in admin_api.LANGUAGES}.__len__(), 7)
 
     def test_worker_auth_and_cancelled_job_cannot_be_resurrected(self):
         admin_api.worker_auth(x_tfai_worker_token="test-worker-token")
