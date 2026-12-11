@@ -1,4 +1,14 @@
+# API runtime dependencies
+fastapi
+uvicorn[standard]
+pydantic
+PyJWT
+SQLAlchemy
+pwdlib[argon2]
+psycopg[binary]
+email-validator
 
+# Model runtime and preprocessing
 torch
 numpy
 pandas
