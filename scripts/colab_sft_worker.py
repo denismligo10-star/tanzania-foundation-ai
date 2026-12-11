@@ -58,24 +58,33 @@ def split_by_language(records):
     for lang in sorted(LANGS):
         rows = [r for r in records if r["language"] == lang]
         random.shuffle(rows)
-        val.append(rows.pop())
-        train.extend(rows)
+        if len(rows) < 2:
+            raise RuntimeError(f"Not enough records to split language {lang}.")
+        # Reserve roughly 10% for validation while keeping at least one train row.
+        val_count = max(1, min(len(rows) - 1, round(len(rows) * 0.1)))
+        val.extend(rows[:val_count])
+        train.extend(rows[val_count:])
     random.shuffle(train)
     random.shuffle(val)
     return train, val
 
 def encode_example(tokenizer, row, block_size):
-    prefix = [2] + tokenizer.encode(row["prompt"]).ids
-    full = prefix + tokenizer.encode(row["response"]).ids + [3]
+    prompt_ids = tokenizer.encode(row["prompt"]).ids
+    response_ids = tokenizer.encode(row["response"]).ids
+    # Keep a non-empty response target even for long prompts.
+    max_prompt = max(1, block_size - 2)
+    prompt_ids = prompt_ids[:max_prompt]
+    response_ids = response_ids[:max(1, block_size - len(prompt_ids) - 1)]
+    prefix = [2] + prompt_ids
+    full = prefix + response_ids + [3]
     full = full[:block_size + 1]
-    if len(full) < 3 or len(full) <= len(prefix):
+    if len(full) <= len(prefix):
         return None
     x, y = full[:-1], full[1:]
-    mask_count = min(len(prefix) - 1, len(y))
+    # Prompt tokens are context only; train loss only on response and EOS.
+    mask_count = len(prefix) - 1
     y[:mask_count] = [0] * mask_count
-    x = x[:block_size]
-    y = y[:block_size]
-    return x, y
+    return x[:block_size], y[:block_size]
 
 def build_batch(rows, tokenizer, block_size, device):
     samples = [encode_example(tokenizer, row, block_size) for row in rows]
