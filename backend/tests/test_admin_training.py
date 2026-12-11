@@ -11,7 +11,7 @@ _DB_FILE = tempfile.NamedTemporaryFile(prefix="tfai-admin-tests-", suffix=".sqli
 _DB_FILE.close()
 os.environ["DATABASE_URL"] = "sqlite:///" + _DB_FILE.name
 os.environ["JWT_SECRET_KEY"] = "test-only-secret-that-is-not-used-outside-this-process"
-os.environ["TFAI_ADMIN_EMAIL"] = "admin@example.test"
+os.environ["TFAI_ADMIN_EMAIL"] = "admin@tfai-test.org"
 os.environ["TFAI_ADMIN_PASSWORD"] = "test-password-not-for-production"
 os.environ["TFAI_TRAINING_WORKER_TOKEN"] = "test-worker-token"
 
@@ -33,7 +33,7 @@ class AdminTrainingApiTests(unittest.TestCase):
             self.db.execute(delete(model))
         self.db.commit()
         self.admin = admin_api.AdminUser(
-            email="admin@example.test",
+            email="admin@tfai-test.org",
             password_hash=admin_api.password_hash.hash("correct-test-password"),
             active=True,
         )
@@ -58,13 +58,13 @@ class AdminTrainingApiTests(unittest.TestCase):
 
     def test_login_and_invalid_password(self):
         result = admin_api.admin_login(
-            admin_api.AdminLogin(email="admin@example.test", password="correct-test-password"), self.db
+            admin_api.AdminLogin(email="admin@tfai-test.org", password="correct-test-password"), self.db
         )
         self.assertEqual(result["expires_in"], 28800)
         credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials=result["access_token"])
-        self.assertEqual(admin_api.admin_from_token(credentials=credentials, db=self.db).email, "admin@example.test")
+        self.assertEqual(admin_api.admin_from_token(credentials=credentials, db=self.db).email, "admin@tfai-test.org")
         with self.assertRaises(HTTPException) as error:
-            admin_api.admin_login(admin_api.AdminLogin(email="admin@example.test", password="wrong"), self.db)
+            admin_api.admin_login(admin_api.AdminLogin(email="admin@tfai-test.org", password="wrong"), self.db)
         self.assertEqual(error.exception.status_code, 401)
 
     def test_invalid_token_is_rejected(self):
