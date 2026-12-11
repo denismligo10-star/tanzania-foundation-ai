@@ -188,6 +188,12 @@ def _evaluation_passes(manifest: dict) -> tuple[bool, list[str]]:
             failures.append(f"missing_metric:{metric}")
     if metrics.get("eval_loss") is not None and float(metrics["eval_loss"]) <= 0:
         failures.append("invalid_eval_loss")
+    if metrics.get("base_eval_loss") is None or metrics.get("eval_loss") is None:
+        failures.append("missing_base_candidate_comparison")
+    elif float(metrics["eval_loss"]) >= float(metrics["base_eval_loss"]):
+        failures.append("candidate_did_not_improve_eval_loss")
+    if int(metrics.get("language_coverage", 0)) < 7:
+        failures.append("incomplete_language_metric_coverage")
     languages = set(manifest.get("languages") or [])
     if not LANGUAGES.issubset(languages):
         failures.append("incomplete_language_coverage")
@@ -199,12 +205,15 @@ def _evaluation_passes(manifest: dict) -> tuple[bool, list[str]]:
 @router.post("/worker/candidates/upload-url", dependencies=[Depends(worker_auth)])
 def candidate_upload_url(payload: dict):
     version = str(payload.get("version", "")).strip()
+    digest = str(payload.get("sha256", "")).lower()
+    if len(digest) != 64 or any(ch not in "0123456789abcdef" for ch in digest):
+        raise HTTPException(status_code=422, detail="A valid SHA-256 digest is required.")
     if not version or len(version) > 100 or any(ch not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-" for ch in version):
         raise HTTPException(status_code=422, detail="Invalid candidate version.")
     client, bucket = _s3()
     key = f"tfai/candidates/{version}/{uuid.uuid4().hex}.pt"
     try:
-        url = client.generate_presigned_url("put_object", Params={"Bucket": bucket, "Key": key, "ContentType": "application/octet-stream"}, ExpiresIn=900)
+        url = client.generate_presigned_url("put_object", Params={"Bucket": bucket, "Key": key, "ContentType": "application/octet-stream", "Metadata": {"sha256": digest}}, ExpiresIn=900)
     except Exception:
         raise HTTPException(status_code=502, detail="Could not create private candidate upload URL.")
     return {"object_key": key, "upload_url": url, "expires_in": 900}
