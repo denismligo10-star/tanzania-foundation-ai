@@ -198,8 +198,8 @@ def review_record(record_id: int, data: RecordReview, admin: AdminUser = Depends
     row = db.get(TrainingRecord, record_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Training record not found.")
-    if data.decision == "approved" and not data.reviewer.strip():
-        raise HTTPException(status_code=422, detail="Approval requires a named human admin reviewer.")
+    # The reviewer identity comes only from the authenticated server-side admin.
+    # Never trust a reviewer name supplied by the browser.
     row.status = data.decision
     row.reviewer = admin.email
     row.native_review_attested = bool(data.native_review_attested)
